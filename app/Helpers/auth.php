@@ -1,7 +1,7 @@
 <?php
 /**
  * Funcions d'autenticació. L'usuari autenticat es guarda a la SESSIÓ (al servidor):
- * només l'ID de sessió viatja al navegador dins d'una cookie. Vegeu docs/BACKEND.md.
+ * només l'ID de sessió viatja al navegador dins d'una cookie.
  */
 
 function isLoggedIn(): bool

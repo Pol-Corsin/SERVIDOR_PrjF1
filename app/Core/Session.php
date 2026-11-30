@@ -1,7 +1,7 @@
 <?php
 /**
  * Sessió segura. Només la cookie de sessió (ID aleatori) viu al navegador;
- * les dades viuen al servidor. Vegeu docs/BACKEND.md.
+ * les dades viuen al servidor.
  */
 class Session
 {

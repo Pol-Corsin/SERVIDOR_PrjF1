@@ -3,9 +3,7 @@
  * Eina de desenvolupament: comprova el contrast WCAG 2.x dels DOS temes (fosc i clar).
  * Llegeix els colors directament de public/css/base.css (única font de veritat), per tant
  * qualsevol canvi de color es verifica sense duplicar valors aquí.
- *
- * Ús:  php tools/contrast.php          (resum)
- *      php tools/contrast.php --md     (taula en Markdown per a docs/DESIGN.md)
+
  * Surt amb codi 1 si algun parell no compleix o si els blocs del tema clar no són idèntics.
  */
 $md = in_array('--md', $argv ?? [], true);

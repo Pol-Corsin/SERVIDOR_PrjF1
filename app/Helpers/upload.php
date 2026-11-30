@@ -12,7 +12,7 @@
  *  - A la BD només es guarda la ruta RELATIVA. Abans de mostrar-la o esborrar-la se'n torna a validar el format.
  *
  * NOTA: aquest PHP de XAMPP no té l'extensió GD activada, així que la imatge NO es recodifica
- * (no es treuen les metadades EXIF). Vegeu docs/BACKEND.md.
+ * (no es treuen les metadades EXIF).
  */
 
 const SCORE_IMAGE_MAX_BYTES = 5 * 1024 * 1024;     // 5 MB
