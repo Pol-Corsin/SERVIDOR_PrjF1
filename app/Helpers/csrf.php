@@ -1,7 +1,7 @@
 <?php
 /**
  * Protecció CSRF. En aquesta fase només es deixa preparada; s'usarà als formularis
- * de registre, login, logout i edició (fases 3, 4 i 5).
+ * de registre, login, logout i edició
  */
 
 /** Retorna el token de la sessió (el crea si no existeix). */
