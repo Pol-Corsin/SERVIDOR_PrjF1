@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <div class="container">
     <section class="hero" aria-labelledby="titol-inici">
         <div>

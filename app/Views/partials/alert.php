@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <?php
 /**
  * Missatge d'estat reutilitzable.

@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Funcions d'autenticació. L'usuari autenticat es guarda a la SESSIÓ (al servidor):
  * només l'ID de sessió viatja al navegador dins d'una cookie. Vegeu docs/BACKEND.md.
  */

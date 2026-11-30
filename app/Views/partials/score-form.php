@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <?php
 /**
  * Formulari d'una score (el fan servir "Afegeix" i "Edita").

@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <?php
 // URL del llistat conservant ordre, filtre i mida de pàgina (valors ja validats al controlador).
 // Els valors per defecte no s'escriuen a la URL. Canviar ordre, filtre o mida torna a la pàgina 1.

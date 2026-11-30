@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <div class="container auth">
     <div class="narrow">
         <h1>Inicia sessió</h1>

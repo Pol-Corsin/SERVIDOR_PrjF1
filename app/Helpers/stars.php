@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Escala de color de la dificultat (estrelles), de 0 a 10.
  *
  * 11 colors de referència (un per estrella sencera). Els valors decimals (3,45; 5,8; 9,2)

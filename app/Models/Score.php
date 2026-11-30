@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Model Score: accés a la taula `scores`. Només consultes preparades amb PDO.
  */
 class Score
@@ -17,10 +16,10 @@ class Score
 
     /** Ordenacions permeses: clau de la URL => clàusula ORDER BY (llista blanca; mai s'insereix text de l'usuari). */
     public const SORTS = [
-        'recent'   => ['label' => 'Més recents', 'sql' => 's.created_at DESC, s.id DESC'],
-        'pp'       => ['label' => 'PP',          'sql' => 's.pp DESC, s.id DESC'],
-        'score'    => ['label' => 'Score',       'sql' => 's.score DESC, s.id DESC'],
-        'accuracy' => ['label' => 'Precisió',    'sql' => 's.accuracy DESC, s.id DESC'],
+        'recent' => ['label' => 'Més recents', 'sql' => 's.created_at DESC, s.id DESC'],
+        'pp' => ['label' => 'PP', 'sql' => 's.pp DESC, s.id DESC'],
+        'score' => ['label' => 'Score', 'sql' => 's.score DESC, s.id DESC'],
+        'accuracy' => ['label' => 'Precisió', 'sql' => 's.accuracy DESC, s.id DESC'],
     ];
 
     /**
@@ -61,7 +60,7 @@ class Score
         $orderBy = (self::SORTS[$sort] ?? self::SORTS['recent'])['sql'];
         [$where, $params] = self::rankFilter($rank);
         $sql = 'SELECT ' . self::SELECT . self::FROM . 'WHERE s.is_published = 1' . $where
-             . ' ORDER BY ' . $orderBy . ' LIMIT :limit OFFSET :offset';
+            . ' ORDER BY ' . $orderBy . ' LIMIT :limit OFFSET :offset';
 
         $stmt = Database::connection()->prepare($sql);
         foreach ($params as $k => $v) {
@@ -140,13 +139,28 @@ class Score
                 WHERE id = :id AND user_id = :uid';
         $stmt = Database::connection()->prepare($sql);
         $stmt->execute([
-            ':beatmap_title' => $d['beatmap_title'], ':artist' => $d['artist'], ':difficulty_name' => $d['difficulty_name'],
-            ':mapper' => $d['mapper'], ':star_rating' => $d['star_rating'], ':bpm' => $d['bpm'], ':cs' => $d['cs'], ':ar' => $d['ar'],
-            ':score' => $d['score'], ':accuracy' => $d['accuracy'], ':pp' => $d['pp'], ':max_combo' => $d['max_combo'],
-            ':count_300' => $d['count_300'], ':count_100' => $d['count_100'], ':count_50' => $d['count_50'], ':count_miss' => $d['count_miss'],
-            ':rank_result' => $d['rank_result'], ':image_path' => $d['image_path'], ':official_url' => $d['official_url'],
+            ':beatmap_title' => $d['beatmap_title'],
+            ':artist' => $d['artist'],
+            ':difficulty_name' => $d['difficulty_name'],
+            ':mapper' => $d['mapper'],
+            ':star_rating' => $d['star_rating'],
+            ':bpm' => $d['bpm'],
+            ':cs' => $d['cs'],
+            ':ar' => $d['ar'],
+            ':score' => $d['score'],
+            ':accuracy' => $d['accuracy'],
+            ':pp' => $d['pp'],
+            ':max_combo' => $d['max_combo'],
+            ':count_300' => $d['count_300'],
+            ':count_100' => $d['count_100'],
+            ':count_50' => $d['count_50'],
+            ':count_miss' => $d['count_miss'],
+            ':rank_result' => $d['rank_result'],
+            ':image_path' => $d['image_path'],
+            ':official_url' => $d['official_url'],
             ':is_published' => $d['is_published'],
-            ':id' => $id, ':uid' => $userId,
+            ':id' => $id,
+            ':uid' => $userId,
         ]);
         return $stmt->rowCount();
     }
@@ -173,11 +187,25 @@ class Score
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
             ':uid' => $userId,
-            ':beatmap_title' => $d['beatmap_title'], ':artist' => $d['artist'], ':difficulty_name' => $d['difficulty_name'],
-            ':mapper' => $d['mapper'], ':star_rating' => $d['star_rating'], ':bpm' => $d['bpm'], ':cs' => $d['cs'], ':ar' => $d['ar'],
-            ':score' => $d['score'], ':accuracy' => $d['accuracy'], ':pp' => $d['pp'], ':max_combo' => $d['max_combo'],
-            ':count_300' => $d['count_300'], ':count_100' => $d['count_100'], ':count_50' => $d['count_50'], ':count_miss' => $d['count_miss'],
-            ':rank_result' => $d['rank_result'], ':image_path' => $d['image_path'], ':official_url' => $d['official_url'],
+            ':beatmap_title' => $d['beatmap_title'],
+            ':artist' => $d['artist'],
+            ':difficulty_name' => $d['difficulty_name'],
+            ':mapper' => $d['mapper'],
+            ':star_rating' => $d['star_rating'],
+            ':bpm' => $d['bpm'],
+            ':cs' => $d['cs'],
+            ':ar' => $d['ar'],
+            ':score' => $d['score'],
+            ':accuracy' => $d['accuracy'],
+            ':pp' => $d['pp'],
+            ':max_combo' => $d['max_combo'],
+            ':count_300' => $d['count_300'],
+            ':count_100' => $d['count_100'],
+            ':count_50' => $d['count_50'],
+            ':count_miss' => $d['count_miss'],
+            ':rank_result' => $d['rank_result'],
+            ':image_path' => $d['image_path'],
+            ':official_url' => $d['official_url'],
             ':is_published' => $d['is_published'],
         ]);
         return (int) $pdo->lastInsertId();

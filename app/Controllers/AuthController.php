@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Controlador d'autenticació: registre, inici de sessió i tancament de sessió.
  */
 class AuthController extends Controller

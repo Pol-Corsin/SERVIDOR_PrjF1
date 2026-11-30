@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <?php
 /**
  * Paginació accessible. Entrada: $page, $pages, $pageUrl (funció int => URL).

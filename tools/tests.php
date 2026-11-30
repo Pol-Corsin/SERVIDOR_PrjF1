@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Tests d'integració AUTOMATITZATS (eina de desenvolupament, no forma part de la web).
  * Fan peticions HTTP reals a l'Apache de XAMPP i comproven també la base de dades.
  *

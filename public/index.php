@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Front controller: ÚNIC punt d'entrada de l'aplicació.
  * Apache envia aquí totes les peticions (vegeu els .htaccess).
  */

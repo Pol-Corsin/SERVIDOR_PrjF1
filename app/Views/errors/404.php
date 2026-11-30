@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <section class="container error-page">
     <span class="code" aria-hidden="true">404</span>
     <h1>Pàgina no trobada</h1>

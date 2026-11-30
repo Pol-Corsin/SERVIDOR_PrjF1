@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Validació d'entrada al SERVIDOR. Les funcions retornen missatges d'error en català.
  * (La validació del navegador és només una ajuda; mai és de confiança.)
  */

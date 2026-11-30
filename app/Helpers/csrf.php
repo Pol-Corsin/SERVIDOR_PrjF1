@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Protecció CSRF. En aquesta fase només es deixa preparada; s'usarà als formularis
  * de registre, login, logout i edició (fases 3, 4 i 5).
  */

@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Helpers d'URL. Calculen la carpeta base en temps d'execució, de manera que
  * l'aplicació funciona a qualsevol carpeta de htdocs sense escriure rutes absolutes.
  *

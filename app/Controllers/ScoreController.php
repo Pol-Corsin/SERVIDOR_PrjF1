@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Controlador de scores: llistat públic (ordre, filtre, paginació), detall i CRUD de les scores PRÒPIES
  * (crear, veure, editar i eliminar), amb imatge de fons opcional i URL oficial opcional.
  *

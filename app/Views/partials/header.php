@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <?php
 // Capçalera comuna. Marca la pàgina actual amb aria-current="page".
 $current = requestPath();

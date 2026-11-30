@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Connexió a MySQL/MariaDB amb PDO. Una sola connexió per petició.
  */
 class Database

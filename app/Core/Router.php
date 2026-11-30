@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Router mínim: associa "MÈTODE + ruta" amb "Controlador@acció".
  * Admet paràmetres numèrics a la ruta: '/scores/{id}' crida l'acció amb l'id com a enter.
  */

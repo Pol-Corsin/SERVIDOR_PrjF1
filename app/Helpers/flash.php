@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Missatges "flash": es guarden a la sessió i es mostren UNA sola vegada a la pàgina següent
  * (per exemple, després d'una redirecció).
  */

@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <section class="container error-page">
     <span class="code" aria-hidden="true">500</span>
     <h1>Hi ha hagut un error</h1>

@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Controlador base: renderitza vistes dins del layout, redirigeix, controla l'accés i mostra errors HTTP.
  */
 class Controller

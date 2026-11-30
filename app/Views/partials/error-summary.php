@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <?php
 /**
  * Resum d'errors d'un formulari. Entrada: $errors (camp => missatge), $summaryTitle.

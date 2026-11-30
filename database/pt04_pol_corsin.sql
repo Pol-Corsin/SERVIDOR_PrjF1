@@ -1,6 +1,5 @@
 -- ============================================================
 -- Projecte: osu! Scores  (PT04)
--- Autor:    Pol Corsin
 -- Fitxer:   database/pt04_pol_corsin.sql
 --
 -- Importar des de phpMyAdmin: pestanya "Importa" > triar aquest fitxer > "Executa".

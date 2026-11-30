@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Controlador de la pàgina d'inici i de la guia d'estils.
  */
 class HomeController extends Controller

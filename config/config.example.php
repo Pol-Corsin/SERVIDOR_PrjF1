@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Plantilla de configuració. Copia aquest fitxer com a config/config.php i ajusta'l.
  * config/config.php NO es puja a Git (vegeu .gitignore).
  *

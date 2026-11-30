@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <?php
 /**
  * Targeta d'una score: UN sol component compacte (sense caixes interiors).

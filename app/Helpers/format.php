@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Funcions per formatar dades a la interfície (format català).
  */
 

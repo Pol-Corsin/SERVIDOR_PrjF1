@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <div class="page">
     <nav class="breadcrumb" aria-label="Camí de navegació">
         <ol>

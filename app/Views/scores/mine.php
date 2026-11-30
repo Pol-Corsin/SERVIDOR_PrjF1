@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <div class="page">
     <div class="page-head">
         <h1>Les meves scores</h1>

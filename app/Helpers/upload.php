@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Pujada SEGURA d'imatges de fons de les scores.
  *
  * Mesures de seguretat:

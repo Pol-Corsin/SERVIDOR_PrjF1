@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Plantilla base. Variables: $title (string) i $content (HTML ja renderitzat de la vista).
  * Els missatges flash (èxit/avís) es mostren aquí, un cop, a sobre del contingut.
  */

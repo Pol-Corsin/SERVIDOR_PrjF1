@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <?php
 // Dades fictícies només per mostrar una targeta d'exemple (no provenen de la BD).
 $sample = [

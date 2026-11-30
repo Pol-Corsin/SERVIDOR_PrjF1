@@ -1,6 +1,5 @@
 <?php
 /**
- * Autor: Pol Corsin — PT04 osu! Scores
  * Model User: accés a la taula `users`. Només consultes preparades.
  */
 class User

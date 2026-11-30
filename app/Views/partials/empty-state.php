@@ -1,4 +1,3 @@
-<?php /* Autor: Pol Corsin — PT04 osu! Scores */ ?>
 <?php
 /**
  * Estat buit reutilitzable. Entrada: $heading, $message, $actionHref (opcional), $actionLabel (opcional).
