@@ -165,6 +165,14 @@
     if (summary) { summary.focus(); }
 
     // ------------------------------------------------------------------
+    // 6b) Formularis de demostració (guia d'estils) que no s'han d'enviar. Amb data- i no amb onsubmit="" en línia,
+    //     perquè la Content-Security-Policy no permet gestors d'esdeveniments dins l'HTML.
+    // ------------------------------------------------------------------
+    document.querySelectorAll('[data-prevent-submit]').forEach(function (form) {
+        form.addEventListener('submit', function (e) { e.preventDefault(); });
+    });
+
+    // ------------------------------------------------------------------
     // 7) Cerca en directe al llistat de scores. Sense JS el formulari funciona igual (GET amb Enter).
     //    - 300 ms després de l'última tecla es demana el fragment d'HTML amb fetch (cancel·lant la petició anterior).
     //    - Si l'usuari deixa d'escriure uns segons, la cerca es desa (POST amb CSRF) i s'actualitzen les cerques recents.

@@ -1,5 +1,6 @@
 # Autor: Pol Corsin — PT04 osu! Scores
 # Front controller: tot el que no sigui un fitxer o directori real va a index.php
+# (El bloqueig de fitxers sensibles i les capçaleres de seguretat són al .htaccess de l'arrel i valen també per a public/.)
 
 Options -Indexes -MultiViews
 DirectoryIndex index.php
@@ -9,4 +10,11 @@ DirectoryIndex index.php
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^ index.php [L]
+</IfModule>
+
+# L'únic PHP que s'ha d'executar a public/ és index.php: qualsevol altre .php (pujat per error o oblidat) dóna 403
+<IfModule mod_authz_core.c>
+    <FilesMatch "^(?!index\.php$).*\.php$">
+        Require all denied
+    </FilesMatch>
 </IfModule>

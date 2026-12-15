@@ -519,6 +519,32 @@ console.log('\n== 8. Cerca en directe amb fetch al llistat de scores ==');
 
 // logout i neteja del compte de prova (primer les seves scores, perque en esborrar l usuari quedarien sense propietari)
 const w3 = waitLoad(); await evalJs(`document.querySelector('form[action$="/logout"] button').click()`); await w3;
+
+console.log('\n== 9. Content-Security-Policy: cap violació al navegador (inclòs el reCAPTCHA) ==');
+{
+    const idCsp = await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      window.__csp = [];
+      document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));` });
+    const violations = () => evalJs(`window.__csp.join(' | ')`);
+    for (const p of ['/', '/scores', '/guia-estils', '/register']) {
+        await go(p); await sleep(300);
+        ok(`CSP: cap violació a ${p} (tema, scripts i estils funcionen)`, (await violations()) === '', await violations());
+    }
+    await go('/scores'); await typeInto('q', 'Midnight'); await sleep(900);
+    ok('CSP: la cerca amb fetch no és bloquejada (connect-src)', (await violations()) === '' && (await evalJs(`document.querySelectorAll('[data-results] .score').length`)) >= 1, await violations());
+    await send('Network.clearBrowserCookies');
+    for (let i = 0; i < 3; i++) {
+        await go('/login');
+        const w = waitLoad();
+        await evalJs(`(() => { document.getElementById('username').value = 'no_existeix_csp'; document.getElementById('password').value = 'Incorrecta!1'; document.querySelector('form[action$="/login"]').submit(); return true; })()`);
+        await w; await sleep(200);
+    }
+    await go('/login'); await sleep(4000);
+    const capt = await evalJs(`(() => { const f = document.querySelector('.g-recaptcha iframe'); return f ? f.src : ''; })()`);
+    ok('reCAPTCHA: després de 3 intents fallits el widget es carrega dins la CSP (iframe de google.com/recaptcha)', capt.includes('google.com/recaptcha'), capt || 'sense iframe (sense connexió a Internet?)');
+    ok('reCAPTCHA: cap violació de CSP a la pàgina de login amb el widget', (await violations()) === '', await violations());
+    await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: idCsp.identifier });
+}
 try { execSync(`"C:/xampp/mysql/bin/mysql.exe" -u root pt05_pol_corsin -e "DELETE s FROM scores s JOIN users u ON u.id = s.user_id WHERE u.username LIKE 'test\\\\_cdp%'; DELETE FROM users WHERE username LIKE 'test\\\\_cdp%'"`); } catch (e) { console.log('  (no s\'ha pogut netejar l\'usuari de prova: ' + e.message + ')'); }
 
 ws.close(); chrome.kill();

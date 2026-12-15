@@ -4,7 +4,9 @@
 Options -Indexes -ExecCGI -MultiViews
 
 # 1) Mai executar PHP ni altres scripts
-RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phps .phar .pl .py .cgi
+<IfModule mod_mime.c>
+    RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phps .phar .pl .py .cgi
+</IfModule>
 <IfModule mod_php.c>
     php_flag engine off
 </IfModule>
@@ -13,12 +15,14 @@ RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phps .phar .pl .py .cgi
 </IfModule>
 
 # 2) Només es serveixen imatges JPEG, PNG, GIF (avatars) i WebP; qualsevol altre fitxer dóna 403
-<FilesMatch "^(?!.*\.(jpe?g|png|gif|webp)$).*$">
-    Require all denied
-</FilesMatch>
+<IfModule mod_authz_core.c>
+    <FilesMatch "^(?!.*\.(jpe?g|png|gif|webp)$).*$">
+        Require all denied
+    </FilesMatch>
+</IfModule>
 
 # 3) El navegador no ha d'endevinar el tipus de contingut
 <IfModule mod_headers.c>
-    Header set X-Content-Type-Options "nosniff"
-    Header set Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'none'; sandbox"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'none'; sandbox"
 </IfModule>

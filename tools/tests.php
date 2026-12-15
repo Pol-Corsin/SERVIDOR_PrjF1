@@ -394,7 +394,7 @@ try {
 
     section('6d. Temes clar i fosc, layout');
     $home = req('GET', '/')['body'];
-    check('Tema: script al <head> que aplica localStorage abans de pintar', preg_match('/<head>.*localStorage\.getItem\(\'theme\'\).*data-theme.*<\/head>/s', $home) === 1);
+    check('Tema: script al <head> (fitxer extern, la CSP no permet scripts en línia) que aplica localStorage abans de pintar', preg_match('/<head>.*<script src="[^"]*js\/theme-init\.js"><\/script>.*<\/head>/s', $home) === 1 && str_contains((string) file_get_contents($root . '/public/js/theme-init.js'), "localStorage.getItem('theme')") && str_contains((string) file_get_contents($root . '/public/js/theme-init.js'), 'data-theme'));
     check('Tema: meta color-scheme "dark light" i theme-color per esquema', str_contains($home, 'content="dark light"') && substr_count($home, 'name="theme-color"') === 2);
     check('Tema: botó conmutador amb aria-pressed (ocult sense JS) a la capçalera', preg_match('/<button[^>]*data-theme-toggle[^>]*aria-pressed="false"[^>]*hidden/', $home) === 1 && str_contains($home, 'Mode fosc'));
     $css = file_get_contents($root . '/public/css/base.css');
@@ -1171,6 +1171,113 @@ try {
 
     req('POST', '/logout', ['csrf_token' => $tokOf($jarA)], $jarA);
     req('POST', '/logout', ['csrf_token' => $tokOf($jarU)], $jarU);
+
+    // -------------------------------------------------------------------------------------
+    section('7b. Seguretat: capçaleres, fitxers sensibles, PHP a uploads, GET que modifica, CSRF i redireccions');
+    // --- capçaleres a pàgines PHP, fitxers estàtics, errors 404 i imatges
+    foreach (['/' => 'pàgina PHP', '/css/base.css' => 'CSS', '/js/app.js' => 'JS', '/no-existeix-' . $suffix => 'error 404'] as $path => $quin) {
+        $h = req('GET', $path)['headers'];
+        check("Capçaleres de seguretat presents ($quin)", stripos($h, 'X-Frame-Options: DENY') !== false && stripos($h, 'X-Content-Type-Options: nosniff') !== false && stripos($h, 'Referrer-Policy: same-origin') !== false && stripos($h, 'Permissions-Policy:') !== false && stripos($h, 'Content-Security-Policy:') !== false);
+    }
+    $h = req('GET', '/')['headers'];
+    check('Cada capçalera de seguretat surt UNA sola vegada (cap duplicat entre PHP i .htaccess)', substr_count(strtolower($h), 'x-frame-options:') === 1 && substr_count(strtolower($h), 'x-content-type-options:') === 1 && substr_count(strtolower($h), 'referrer-policy:') === 1);
+    check('No es publica la versió de PHP (X-Powered-By)', stripos($h, 'X-Powered-By') === false);
+    preg_match('/^Content-Security-Policy:\s*(.+)$/mi', $h, $mm); $csp = $mm[1] ?? '';
+    check('CSP: sense scripts en línia (cap \'unsafe-inline\' a script-src), objectes i frames externs bloquejats', $csp !== '' && preg_match('/script-src[^;]*unsafe-inline/', $csp) === 0 && str_contains($csp, "object-src 'none'") && str_contains($csp, "frame-ancestors 'none'") && str_contains($csp, 'https://www.google.com/recaptcha/'));
+    foreach (['/', '/login', '/register', '/scores', '/guia-estils'] as $path) {
+        $b = req('GET', $path)['body'];
+        check("Sense JavaScript en línia (compatible amb la CSP): $path", preg_match('/<script(?![^>]*\ssrc=)[^>]*>/i', $b) === 0 && preg_match('/\son[a-z]+\s*=\s*"/i', $b) === 0);
+    }
+
+    // --- fitxers sensibles: 403 (o 404), mai el contingut
+    $secret = ['/database/pt05_pol_corsin.sql', '/database/migrations/003_part2_roles_tokens_searches.sql', '/config/config.php', '/config/config.example.php', '/storage/logs/error.log', '/.git/config', '/.git/HEAD', '/.gitignore', '/.env',
+        '/composer.json', '/composer.lock', '/package.json', '/README.md', '/app/Core/Router.php', '/tools/tests.php', '/public/.htaccess', '/.htaccess', '/public/uploads/.htaccess', '/public/uploads/avatars/.htaccess',
+        '/dump.sql', '/copia.bak', '/config.local.php', '/public/config.php', '/public/js/.hidden'];
+    foreach ($secret as $path) {
+        $r = req('GET', $path);
+        check("Fitxer sensible no accessible: $path", in_array($r['status'], [403, 404], true) && !str_contains($r['body'], '<?php') && !str_contains($r['body'], 'DROP DATABASE') && !str_contains($r['body'], 'password_hash('));
+    }
+    check('Sense llistat de directoris: /public/uploads/scores/ i /public/css/ no són navegables', in_array(req('GET', '/public/uploads/scores/')['status'], [403, 404], true) && !str_contains(req('GET', '/public/css/')['body'], 'Index of') && !str_contains(req('GET', '/css/')['body'], 'Index of'));
+
+    // --- PHP a public/uploads: no s'executa; a la resta de public/ només s'executa index.php
+    $probe = '<?php echo "EXECUTAT-" . "OK";';
+    $stray = [$root . "/public/uploads/scores/_probe_$suffix.php" => '/uploads/scores/_probe_' . $suffix . '.php', $root . "/public/uploads/avatars/_probe_$suffix.php" => '/uploads/avatars/_probe_' . $suffix . '.php',
+        $root . "/public/uploads/scores/_probe_$suffix.php.png" => '/uploads/scores/_probe_' . $suffix . '.php.png', $root . "/public/_probe_$suffix.php" => '/_probe_' . $suffix . '.php'];
+    foreach ($stray as $file => $url) {
+        file_put_contents($file, $probe);
+        $r = req('GET', $url);
+        @unlink($file);
+        // un .php.png es serveix com a imatge (text, mai executat); la resta ha de donar 403/404
+        $serveixComImatge = str_ends_with($url, '.png') && stripos($r['headers'], 'Content-Type: image/png') !== false;
+        check('PHP no s\'executa fora d\'index.php: ' . $url, !str_contains($r['body'], 'EXECUTAT-OK') && ($serveixComImatge || !str_contains($r['body'], '<?php')), 'HTTP ' . $r['status']);
+    }
+    check('Els fitxers de sonda s\'han esborrat', !file_exists($root . "/public/uploads/scores/_probe_$suffix.php") && !file_exists($root . "/public/_probe_$suffix.php"));
+    $someImg = $pdo->query("SELECT image_path FROM scores WHERE image_path IS NOT NULL LIMIT 1")->fetchColumn();
+    if ($someImg) {
+        $r = req('GET', '/' . $someImg);
+        check('Les imatges pujades continuen servint-se (200) amb nosniff', $r['status'] === 200 && stripos($r['headers'], 'X-Content-Type-Options: nosniff') !== false);
+    }
+
+    // --- errors de PHP i pàgina 500
+    check('index.php desactiva display_errors i registra a log', str_contains((string) file_get_contents($root . '/public/index.php'), "ini_set('display_errors', '0')") && str_contains((string) file_get_contents($root . '/public/index.php'), "ini_set('log_errors'"));
+    $e500 = (string) file_get_contents($root . '/app/Views/errors/500.php');
+    check('La pàgina 500 no revela fitxers, rutes ni la base de dades', !preg_match('/config\.php|\.sql|error\.log|XAMPP|MySQL|phpMyAdmin|storage\//i', preg_replace('/<\?php.*?\?>/s', '', $e500)));
+
+    // --- cap acció que modifica dades funciona per GET; tots els POST exigeixen CSRF
+    $secName = "test_sec$suffix"; $admName = "test_secadm$suffix";
+    $pdo->prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)')->execute([$secName, password_hash($goodPass, PASSWORD_DEFAULT)]); $secId = (int) $pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'admin')")->execute([$admName, password_hash($goodPass, PASSWORD_DEFAULT)]); $admId = (int) $pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO scores (user_id, beatmap_title, artist, difficulty_name, mapper, score, accuracy, max_combo, rank_result, is_published) VALUES (?, 'SecProva', 'A', 'D', 'M', 1, 50, 1, 'B', 1)")->execute([$secId]); $secScore = (int) $pdo->lastInsertId();
+    $jarU = newJar(); $jarA = newJar();
+    req('POST', '/login', ['csrf_token' => csrf('/login', $jarU), 'username' => $secName, 'password' => $goodPass], $jarU);
+    req('POST', '/login', ['csrf_token' => csrf('/login', $jarA), 'username' => $admName, 'password' => $goodPass], $jarA);
+    $scoreCount = fn() => (int) $pdo->query('SELECT COUNT(*) FROM scores')->fetchColumn();
+    $userCount = fn() => (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
+    $n0 = $scoreCount(); $u0 = $userCount();
+    req('GET', "/scores/$secScore/delete", [], $jarU); req('GET', "/scores/$secScore/delete?confirm=1&csrf_token=x", [], $jarU);
+    req('GET', "/admin/users/$secId/delete", [], $jarA); req('GET', "/admin/users/$secId/delete?confirm=1", [], $jarA);
+    foreach (['DELETE', 'PUT', 'PATCH'] as $m) { req($m, "/scores/$secScore/delete", [], $jarU); req($m, "/admin/users/$secId/delete", [], $jarA); }
+    check('GET (i DELETE/PUT/PATCH) a les pàgines d\'esborrar NO elimina res', $scoreCount() === $n0 && $userCount() === $u0);
+    $r = req('GET', '/logout', [], $jarU);
+    check('GET /logout no tanca la sessió (només POST + CSRF)', in_array($r['status'], [404, 405], true) && str_contains(req('GET', '/my-scores', [], $jarU)['body'], $secName));
+    $titleBefore = $pdo->query("SELECT beatmap_title FROM scores WHERE id = $secScore")->fetchColumn();
+    req('GET', "/scores/$secScore/edit?beatmap_title=Hackejat&artist=x", [], $jarU);
+    check('GET a l\'edició amb paràmetres no modifica la score', $pdo->query("SELECT beatmap_title FROM scores WHERE id = $secScore")->fetchColumn() === $titleBefore);
+    $postsNoCsrf = [['/login', $jarU], ['/register', $jarU], ['/logout', $jarU], ['/scores/new', $jarU], ["/scores/$secScore/edit", $jarU], ["/scores/$secScore/delete", $jarU], ['/profile', $jarU], ['/scores/search', $jarU], ["/admin/users/$secId/delete", $jarA]];
+    foreach ($postsNoCsrf as [$path, $jar]) {
+        if ($path === '/login' || $path === '/register') { $jar = newJar(); csrf($path, $jar); }   // són rutes només per a visitants: amb sessió redirigeixen abans
+        $r = req('POST', $path, ['username' => 'x', 'password' => 'x', 'beatmap_title' => 'x', 'q' => 'zzt-sensecsrf'], $jar);
+        check("POST sense token CSRF rebutjat (403): $path", $r['status'] === 403);
+        $r = req('POST', $path, ['csrf_token' => 'token-fals', 'q' => 'zzt-sensecsrf'], $jar);
+        check("POST amb token CSRF fals rebutjat (403): $path", $r['status'] === 403);
+    }
+    check('Cap POST sense CSRF ha modificat dades (scores, usuaris, sessió, historial)', $scoreCount() === $n0 && $userCount() === $u0 && (int) $pdo->query("SELECT COUNT(*) FROM searches WHERE query_text = 'zzt-sensecsrf'")->fetchColumn() === 0 && str_contains(req('GET', '/my-scores', [], $jarU)['body'], $secName));
+    // un usuari normal no pot fer res d'administrador, ni amb CSRF vàlid
+    $tkU = csrf('/my-scores', $jarU);
+    check('Un usuari normal no veu el panell d\'admin (403)', req('GET', '/admin/users', [], $jarU)['status'] === 403);
+    $r = req('POST', "/admin/users/$admId/delete", ['csrf_token' => $tkU], $jarU);
+    check('Un usuari normal no pot esborrar usuaris ni amb CSRF vàlid (403)', $r['status'] === 403 && $userCount() === $u0);
+
+    // --- redireccions: mai a una adreça presa de la URL o del formulari
+    $evil = ['//evil.example', 'https://evil.example/x', '/\\evil.example', 'javascript:alert(1)'];
+    $okRedirect = true; $badLoc = '';
+    foreach ($evil as $target) {
+        $jarR = newJar();
+        $viaGet = req('GET', '/login?next=' . urlencode($target) . '&redirect=' . urlencode($target) . '&return=' . urlencode($target) . '&url=' . urlencode($target), [], $jarR);
+        $viaPost = req('POST', '/login', ['csrf_token' => csrf('/login', $jarR), 'username' => $secName, 'password' => $goodPass, 'next' => $target, 'redirect' => $target, 'return' => $target, 'url' => $target], $jarR);
+        $viaOut = req('POST', '/logout', ['csrf_token' => csrf('/my-scores', $jarR), 'next' => $target, 'redirect' => $target], $jarR);
+        foreach ([$viaGet, $viaPost, $viaOut] as $x) {
+            if ($x['location'] !== '' && (str_contains($x['location'], 'evil.example') || str_starts_with($x['location'], 'javascript'))) { $okRedirect = false; $badLoc = $x['location']; }
+        }
+    }
+    check('Cap redirecció usa paràmetres de la URL o del formulari (sense open redirect)', $okRedirect, $badLoc);
+    $redirSrc = '';
+    foreach (glob($root . '/app/Controllers/*.php') as $f) { $redirSrc .= file_get_contents($f); }
+    check('Tots els redirect() del codi usen rutes fixes o ids enters, mai $_GET/$_POST/$_REQUEST', preg_match('/redirect\([^;]*\$_(GET|POST|REQUEST|COOKIE|SERVER)/', $redirSrc) === 0 && preg_match('/header\(\s*[\'"]Location[^;]*\$_(GET|POST|REQUEST)/i', $redirSrc) === 0);
+
+    // neteja d'aquesta secció (els usuaris test_ i les seves scores també els neteja el final del fitxer)
+    $pdo->exec("DELETE FROM searches WHERE query_text = 'zzt-sensecsrf'");
+    $pdo->exec("DELETE FROM scores WHERE id = $secScore");
 
     // -------------------------------------------------------------------------------------
     section('8. Caducitat de sessió per inactivitat (45 min)');

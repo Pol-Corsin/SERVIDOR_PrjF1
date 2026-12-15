@@ -84,7 +84,7 @@ $colors = [
 
     <section class="section" aria-labelledby="g-form">
         <h2 id="g-form">Formulari amb errors</h2>
-        <form class="panel" action="<?= e(url('/guia-estils')) ?>" onsubmit="return false">
+        <form class="panel" action="<?= e(url('/guia-estils')) ?>" data-prevent-submit>
             <?php
             $id = 'sg-user'; $label = 'Nom d\'usuari'; $required = true; $value = 'pol'; $autocomplete = 'username';
             $hint = 'Entre 3 i 20 caràcters.'; $error = 'Aquest nom d\'usuari ja està en ús. Tria\'n un altre.';

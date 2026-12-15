@@ -1,21 +1,53 @@
 # Autor: Pol Corsin — PT04 osu! Scores
 # .htaccess de l'ARREL del projecte.
-# Objectiu: que http://localhost/<carpeta>/ funcioni sense escriure /public.
+# Objectiu: que http://localhost/<carpeta>/ funcioni sense escriure /public, i protegir el que no s'ha de veure.
 # Requereix mod_rewrite (activat per defecte a XAMPP) i AllowOverride All (per defecte a htdocs).
+# Cada bloc va dins d'un <IfModule>: si falta un mòdul, la regla s'ignora en comptes de donar un error 500.
 
+# Sense llistat del contingut dels directoris
 Options -Indexes
+
+# --- Errors de PHP: mai es mostren al navegador (es registren a storage/logs/error.log des d'index.php).
+#     Aquí també es força perquè cobreix els errors que passen ABANS que index.php pugui configurar-ho.
+<IfModule mod_php.c>
+    php_flag display_errors off
+    php_flag html_errors off
+</IfModule>
+<IfModule mod_php8.c>
+    php_flag display_errors off
+    php_flag html_errors off
+</IfModule>
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # 1) Directoris i fitxers interns: mai accessibles des del navegador
+    # 1) Directoris interns: mai accessibles des del navegador
     RewriteRule ^(app|config|database|docs|storage|tools)(/|$) - [F,L]
-    RewriteRule ^\.git - [F,L]
-    RewriteRule \.(md|sql|log)$ - [F,L]
 
-    # 2) Si ja estem dins public/, deixem que public/.htaccess s'encarregui
+    # 2) Fitxers i carpetes ocults (.git, .env, .htaccess, .gitignore...) i fitxers sensibles (còpies, SQL, logs, configuració...)
+    RewriteRule (^|/)\.(?!well-known) - [F,L]
+    RewriteRule \.(md|sql|log|env|ini|bak|sh|yml|yaml|lock)$ - [F,L]
+    RewriteRule (^|/)(composer|package)(-lock)?\.json$ - [F,L]
+    RewriteRule (^|/)config[^/]*\.php$ - [F,L]
+
+    # 3) Si ja estem dins public/, deixem que public/.htaccess s'encarregui
     RewriteRule ^public(/|$) - [L]
 
-    # 3) Qualsevol altra petició s'envia a public/
+    # 4) Qualsevol altra petició s'envia a public/
     RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# --- Capçaleres de seguretat per a TOTES les respostes (també fitxers estàtics i errors).
+#     Només es defineixen aquí (no també a index.php) per no enviar-les duplicades.
+<IfModule mod_headers.c>
+    Header always set X-Frame-Options "DENY"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "same-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=()"
+    # Content-Security-Policy: només es permet el que fa servir la web (el seu propi domini i el reCAPTCHA de Google).
+    # style-src 'unsafe-inline' fa falta pels atributs style="" (imatge de fons de la targeta, color de dificultat)
+    # i perquè el widget del reCAPTCHA també en posa.
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    # No es publica la versió de PHP
+    Header unset X-Powered-By
 </IfModule>

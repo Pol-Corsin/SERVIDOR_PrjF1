@@ -19,17 +19,8 @@ $flashes = takeFlashes();
     <link rel="stylesheet" href="<?= e(asset('css/base.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset('css/components.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset('css/pages.css')) ?>">
-    <script>
-    /* S'executa ABANS de pintar: aplica el tema desat i evita el parpelleig del tema equivocat */
-    (function () {
-        var d = document.documentElement;
-        d.classList.add('js');
-        try {
-            var t = localStorage.getItem('theme');
-            if (t === 'light' || t === 'dark') { d.setAttribute('data-theme', t); }
-        } catch (e) { /* localStorage bloquejat: s'usa el tema del sistema */ }
-    })();
-    </script>
+    <!-- Aplica el tema desat abans de pintar (script bloquejant i extern: la CSP no permet scripts en línia) -->
+    <script src="<?= e(asset('js/theme-init.js')) ?>"></script>
 </head>
 <body>
     <a class="skip-link" href="#contingut">Salta al contingut</a>

@@ -49,10 +49,7 @@ try {
     rememberAutoLogin();     // sense sessió però amb cookie de recorda'm vàlida: inicia la sessió
     validateSessionUser();   // si el compte de la sessió ja no existeix a la BD, la sessió s'invalida
 
-    // Capçaleres de seguretat bàsiques
-    header('X-Content-Type-Options: nosniff');
-    header('X-Frame-Options: DENY');
-    header('Referrer-Policy: same-origin');
+    // Les capçaleres de seguretat (X-Frame-Options, nosniff, Referrer-Policy, CSP...) les envia el .htaccess de l'arrel
     // Amb sessió iniciada, el navegador no guarda les pàgines (el botó "enrere" no mostra dades després del logout)
     if (isLoggedIn()) {
         header('Cache-Control: no-store');
