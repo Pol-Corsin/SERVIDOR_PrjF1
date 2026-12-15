@@ -23,7 +23,7 @@ function block(string $css, string $pattern): string
     return $m[1];
 }
 
-$darkRaw   = block($css, '/:root,\s*:root\[data-theme="dark"\],\s*\.score--has-image\s*\{(.*?)\n\}/s');
+$darkRaw   = block($css, '/:root,\s*:root\[data-theme="dark"\]\s*\{(.*?)\n\}/s');
 $lightARaw = block($css, '/@media \(prefers-color-scheme: light\)\s*\{\s*:root:not\(\[data-theme="dark"\]\)\s*\{(.*?)\n    \}/s');
 $lightBRaw = block($css, '/:root\[data-theme="light"\]\s*\{(.*?)\n\}/s');
 $dark   = tokens($darkRaw);
@@ -77,11 +77,11 @@ $pairs = [
     ['text', 'bg', 4.5, 'Text / fons'], ['text', 'card', 4.5, 'Text / targeta'], ['text', 'well', 4.5, 'Text / panell interior'],
     ['muted', 'bg', 4.5, 'Text secundari / fons'], ['muted', 'card', 4.5, 'Text secundari / targeta'], ['muted', 'well', 4.5, 'Text secundari / panell interior'],
     ['link', 'bg', 4.5, 'Enllaç / fons'], ['link', 'card', 4.5, 'Enllaç / targeta'],
-    ['pink', 'bg', 4.5, 'Rosa (text) / fons'], ['pink', 'well', 4.5, 'Rosa (PP) / xip'],
-    ['pink-ink', 'pink', 4.5, 'Text del botó principal'], ['pink-ink', 'pink-hover', 4.5, 'Text del botó principal (hover)'],
+    ['accent', 'bg', 4.5, 'Accent (text) / fons'], ['accent', 'well', 4.5, 'Accent (PP) / xip'],
+    ['accent-ink', 'accent', 4.5, 'Text del botó principal'], ['accent-ink', 'accent-hover', 4.5, 'Text del botó principal (hover)'],
     ['line', 'bg', 3, 'Vora de camp / fons'], ['line', 'card', 3, 'Vora de camp / targeta'], ['line', 'well', 3, 'Vora de camp / panell interior'],
     ['focus', 'bg', 3, 'Anell de focus / fons'], ['focus', 'card', 3, 'Anell de focus / targeta'], ['focus', 'well', 3, 'Anell de focus / panell interior'],
-    ['gold', 'card', 4.5, 'Selecció i estrelles / targeta'], ['gold', 'well', 4.5, 'Estrelles / panell interior'], ['gold', 'bg', 3, 'Contorn destacat / fons'],
+    ['accent', 'card', 4.5, 'Selecció i estrelles / targeta'], ['accent', 'bg', 3, 'Contorn destacat / fons'],
     ['success', 'card', 4.5, 'Èxit / targeta'], ['danger', 'card', 4.5, 'Error / targeta'], ['danger', 'well', 4.5, 'Error / camp'], ['info', 'card', 4.5, 'Informació / targeta'],
     ['hit-300', 'well', 4.5, 'Cops de 300'], ['hit-100', 'well', 4.5, 'Cops de 100'], ['hit-50', 'well', 4.5, 'Cops de 50'], ['hit-miss', 'well', 4.5, 'Fallades'],
     ['acc', 'well', 4.5, 'Precisió'],
@@ -104,7 +104,7 @@ foreach (['fosc' => [$dark, $darkRaw], 'clar' => [$lightB, $lightBRaw]] as $name
     $worst = hexToRgb($t['bg']);
     foreach (glows($raw) as $g) { $worst = mix($worst, $g); }
     $worstHex = rgbToHex($worst);
-    foreach ([['text', 'Text'], ['muted', 'Text secundari'], ['link', 'Enllaç'], ['pink', 'Rosa (text)'], ['danger', 'Error']] as [$tok, $lbl]) {
+    foreach ([['text', 'Text'], ['muted', 'Text secundari'], ['link', 'Enllaç'], ['accent', 'Accent (text)'], ['danger', 'Error']] as [$tok, $lbl]) {
         $rows[] = ["$lbl sobre el fons animat (pitjor cas)", $t[$tok], $worstHex, ratio($t[$tok], $worstHex), 4.5];
     }
     foreach ($rows as [$desc, $fg, $bg, $r, $min]) {

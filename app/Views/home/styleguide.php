@@ -9,9 +9,9 @@ $sample = [
     'is_published' => 1, 'created_at' => '2026-11-01 18:00:00', 'username' => 'demo_exemple', 'player_rank' => 1, 'player_pp' => 312.5,
 ];
 $colors = [
-    'Fons' => '#100d17', 'Targeta' => '#262136', 'Panell interior' => '#181421', 'Vora' => '#7a6fa6',
-    'Text' => '#f4f1fb', 'Text secundari' => '#bab1d4', 'Rosa (acció)' => '#ff5ca8', 'Or (focus, rangs)' => '#ffd43b',
-    'Enllaç' => '#8ad8ff', 'Èxit' => '#6be28c', 'Error' => '#ff8a8a',
+    'Fons (vinil)' => '#0f0e0d', 'Targeta' => '#1a1816', 'Panell interior' => '#141311', 'Vora' => '#8a8379',
+    'Text' => '#f3eee5', 'Text secundari' => '#b9b1a4', 'Accent (bermelló)' => '#ff6a3d', 'Enllaç' => '#7cc4ff',
+    'Èxit' => '#6be28c', 'Error' => '#ff8a8a',
 ];
 ?>
 <div class="page">

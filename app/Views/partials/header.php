@@ -16,11 +16,16 @@ if (isLoggedIn()) {
 <header class="site-header">
     <div class="container header-inner">
         <a class="brand" href="<?= e(url('/')) ?>">
-            <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-                <circle cx="32" cy="32" r="28" fill="none" stroke="#ffd43b" stroke-width="5"/>
-                <circle cx="32" cy="32" r="16" fill="#ff5ca8"/>
+            <!-- Logo propi: un hit circle (anell amb centre) amb la icona de compartir (tres nodes connectats) -->
+            <svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+                <circle class="logo__disc" cx="32" cy="32" r="27"/>
+                <circle class="logo__ring" cx="32" cy="32" r="27"/>
+                <path class="logo__link" d="M22 32 42 20M22 32 42 44"/>
+                <circle class="logo__node" cx="22" cy="32" r="6.5"/>
+                <circle class="logo__node" cx="42" cy="20" r="6.5"/>
+                <circle class="logo__node" cx="42" cy="44" r="6.5"/>
             </svg>
-            osu!<span> scores</span>
+            <span class="brand__name">osu!<span>Scores</span></span>
         </a>
 
         <button type="button" class="btn btn--sm nav-toggle" aria-expanded="false" aria-controls="menu-principal">

@@ -11,7 +11,7 @@
     //    L'script del <head> ja ha posat data-theme (si hi ha preferència desada) abans de pintar.
     //    Aquí només es connecta el botó i es desa l'elecció a localStorage.
     // ------------------------------------------------------------------
-    var THEME_COLORS = { dark: '#100d17', light: '#f5f2fa' };
+    var THEME_COLORS = { dark: '#0f0e0d', light: '#f4efe6' };
     var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
     function activeTheme() {

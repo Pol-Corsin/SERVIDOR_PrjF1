@@ -77,15 +77,11 @@ const CONTRAST_JS = `(() => {
   const rootStyle = getComputedStyle(document.documentElement);
   const glows = [1, 2, 3].map((i) => parse(rootStyle.getPropertyValue('--glow-' + i).trim())).filter(Boolean);
   // Fons possibles darrere d'un element: llista de colors (es comprova el PITJOR cas)
-  //  - Dins d'una targeta amb imatge: la imatge és desconeguda -> pitjor cas = imatge blanca o negra, amb la capa fosca i els panells semitransparents.
+  //  - La imatge d'una score és la portada (.cover) i cap text hi va a sobre, excepte el segell del rang, que té fons opac propi.
   //  - Directament sobre la pàgina: color de fons + el pitjor cas del fons animat (tots els brillants apilats).
   const bgsOf = (el) => {
     const stack = [];
     for (let e = el; e; e = e.parentElement) {
-      if (e.classList && e.classList.contains('score--has-image')) {
-        const ov = parse(getComputedStyle(e).getPropertyValue('--img-overlay').trim());
-        return [WHITE, BLACK].map((img) => flatten(stack.concat(ov ? [ov] : []), img));
-      }
       const c = parse(getComputedStyle(e).backgroundColor);
       if (c && c.a > 0) { stack.push(c); if (c.a >= 0.999) return [flatten(stack, WHITE)]; }
     }
@@ -126,7 +122,7 @@ for (const theme of ['dark', 'light']) {
         for (const w of [320, 768, 1280]) {
             await viewport(w); await go(path);
             const info = await evalJs(`({ theme: document.documentElement.getAttribute('data-theme'), bg: getComputedStyle(document.body).backgroundColor, sw: document.documentElement.scrollWidth, iw: window.innerWidth, scheme: getComputedStyle(document.documentElement).colorScheme })`);
-            const expectedBg = theme === 'dark' ? 'rgb(16, 13, 23)' : 'rgb(245, 242, 250)';
+            const expectedBg = theme === 'dark' ? 'rgb(15, 14, 13)' : 'rgb(244, 239, 230)';
             ok(`[${theme}] ${name} @${w}: tema aplicat i sense scroll horitzontal`, info.theme === theme && info.bg === expectedBg && info.sw <= info.iw, JSON.stringify(info));
             if (w === 1280) {
                 const c = await evalJs(CONTRAST_JS);
@@ -142,16 +138,16 @@ await viewport(1280);
 await evalJs(`localStorage.clear()`);
 await media('light'); await go('/');
 let s = await evalJs(`({ t: document.documentElement.getAttribute('data-theme'), bg: getComputedStyle(document.body).backgroundColor, p: document.querySelector('[data-theme-toggle]').getAttribute('aria-pressed'), hidden: document.querySelector('[data-theme-toggle]').hidden })`);
-ok('Sense preferència i sistema CLAR: es respecta prefers-color-scheme (fons clar)', s.t === null && s.bg === 'rgb(245, 242, 250)' && s.p === 'false' && s.hidden === false, JSON.stringify(s));
+ok('Sense preferència i sistema CLAR: es respecta prefers-color-scheme (fons clar)', s.t === null && s.bg === 'rgb(244, 239, 230)' && s.p === 'false' && s.hidden === false, JSON.stringify(s));
 await media('dark'); await go('/');
 s = await evalJs(`({ t: document.documentElement.getAttribute('data-theme'), bg: getComputedStyle(document.body).backgroundColor, p: document.querySelector('[data-theme-toggle]').getAttribute('aria-pressed') })`);
-ok('Sense preferència i sistema FOSC: fons fosc i aria-pressed="true"', s.bg === 'rgb(16, 13, 23)' && s.p === 'true', JSON.stringify(s));
+ok('Sense preferència i sistema FOSC: fons fosc i aria-pressed="true"', s.bg === 'rgb(15, 14, 13)' && s.p === 'true', JSON.stringify(s));
 await evalJs(`document.querySelector('[data-theme-toggle]').click()`);
 s = await evalJs(`({ t: document.documentElement.getAttribute('data-theme'), ls: localStorage.getItem('theme'), p: document.querySelector('[data-theme-toggle]').getAttribute('aria-pressed'), bg: getComputedStyle(document.body).backgroundColor })`);
-ok('Clic al conmutador: passa a clar, ho desa a localStorage i aria-pressed="false"', s.t === 'light' && s.ls === 'light' && s.p === 'false' && s.bg === 'rgb(245, 242, 250)', JSON.stringify(s));
+ok('Clic al conmutador: passa a clar, ho desa a localStorage i aria-pressed="false"', s.t === 'light' && s.ls === 'light' && s.p === 'false' && s.bg === 'rgb(244, 239, 230)', JSON.stringify(s));
 await go('/scores');
 s = await evalJs(`({ t: document.documentElement.getAttribute('data-theme'), bg: getComputedStyle(document.body).backgroundColor })`);
-ok('La preferència es manté en una altra pàgina (encara que el sistema sigui fosc)', s.t === 'light' && s.bg === 'rgb(245, 242, 250)', JSON.stringify(s));
+ok('La preferència es manté en una altra pàgina (encara que el sistema sigui fosc)', s.t === 'light' && s.bg === 'rgb(244, 239, 230)', JSON.stringify(s));
 await evalJs(`document.querySelector('[data-theme-toggle]').click()`);
 ok('Segon clic: torna a fosc i es desa', await evalJs(`localStorage.getItem('theme') === 'dark' && document.documentElement.getAttribute('data-theme') === 'dark'`));
 
@@ -355,11 +351,17 @@ const newId = (await evalJs('location.pathname')).match(/(\d+)$/)[1];
 const img1 = await cardPath();
 ok('La imatge s\'ha desat al disc amb nom aleatori (uploads/scores/<32 hex>)', !!img1 && existsSync(PUBLIC_DIR + img1) && uploadsNow().length === uploadsBefore.length + 1, String(img1));
 
-// 3) Targeta amb imatge: aspecte i botó oficial
-const card = await evalJs(`(() => { const c = document.querySelector('.score--has-image'); const cs = getComputedStyle(c); return { bg: cs.backgroundImage, size: cs.backgroundSize, pos: cs.backgroundPosition, color: cs.color, text: getComputedStyle(c).getPropertyValue('--text').trim(), stars: c.querySelector('.stars').textContent.trim() }; })()`);
-ok('Targeta amb imatge: fons = capa fosca + imatge, mida cover, centrada', card.bg.includes('linear-gradient') && card.bg.includes('url(') && card.size.split(', ').every((x) => x === 'cover') && card.pos.split(', ').every((x) => x === '50% 50%'), card.bg.slice(0, 80));
-ok('Targeta amb imatge: usa text clar també al tema clar (tokens fosques locals)', card.color === 'rgb(244, 241, 251)' && card.text.toLowerCase() === '#f4f1fb', card.color);
-ok('La imatge es carrega de debò (200, image/*, amplada natural > 0)', await evalJs(`(async () => { const u = getComputedStyle(document.querySelector('.score--has-image')).backgroundImage.match(/url\\("?([^")]+)"?\\)/)[1]; const r = await fetch(u); const img = new Image(); img.src = u; await img.decode(); return r.status === 200 && r.headers.get('content-type').startsWith('image/') && img.naturalWidth > 0; })()`));
+// 3) Targeta amb imatge: la IMATGE és la portada (.cover), no el fons de la targeta; botó oficial
+const card = await evalJs(`(() => { const art = document.querySelector('.score--has-image'); const c = art.querySelector('.cover'); const cs = getComputedStyle(c); const b = c.getBoundingClientRect(); return { bg: cs.backgroundImage, size: cs.backgroundSize, pos: cs.backgroundPosition, cardBg: getComputedStyle(art).backgroundImage, square: Math.abs(b.width - b.height) < 1.5 }; })()`);
+ok('Targeta amb imatge: la portada (.cover) porta la imatge, mida cover, centrada i quadrada; la targeta en si no té imatge de fons', card.bg.includes('url(') && card.size.split(', ')[0] === 'cover' && card.pos.split(', ')[0] === '50% 50%' && card.square && card.cardBg === 'none', JSON.stringify(card));
+ok('La imatge es carrega de debò (200, image/*, amplada natural > 0)', await evalJs(`(async () => { const u = getComputedStyle(document.querySelector('.score--has-image .cover')).backgroundImage.match(/url\\("?([^")]+)"?\\)/)[1]; const r = await fetch(u); const img = new Image(); img.src = u; await img.decode(); return r.status === 200 && r.headers.get('content-type').startsWith('image/') && img.naturalWidth > 0; })()`));
+// Contrast REAL de tots els textos de la pàgina amb una targeta amb imatge, als dos temes (el text no va sobre la imatge; el segell té fons opac)
+for (const theme of ['dark', 'light']) {
+    await setTheme(theme); await go('/scores/' + newId);
+    const cc = await evalJs(CONTRAST_JS);
+    ok(`[${theme}] Targeta amb imatge (detall): contrast real de ${cc.n} textos ≥ AA`, cc.n > 5 && cc.bad.length === 0, cc.bad.slice(0, 3).join(' | '));
+}
+await setTheme('dark'); await go('/scores/' + newId);
 const off = await evalJs(`(() => { const a = document.querySelector('a.btn--official'); if (!a) return null; return { href: a.href, target: a.target, rel: a.rel, lang: a.lang, text: a.textContent.replace(/\\s+/g, ' ').trim(), hasIcon: !!a.querySelector('svg[aria-hidden=true]') }; })()`);
 ok('Botó "Official score": enllaç oficial, target=_blank, rel noopener noreferrer, lang=en, text clar', !!off && off.href === 'https://osu.ppy.sh/scores/osu/4400123456' && off.target === '_blank' && off.rel.includes('noopener') && off.rel.includes('noreferrer') && off.lang === 'en' && off.text.startsWith('Official score') && off.text.includes('pestanya nova') && off.hasIcon, JSON.stringify(off));
 const stSame = await evalJs(`[...document.querySelectorAll('.stars')].every((s) => { const cs = getComputedStyle(s); return cs.color === cs.borderTopColor; })`);
@@ -400,41 +402,69 @@ await setTheme('dark'); await go('/scores/' + newId); await shot('dark-card-imat
 await go(`/scores/${newId}/delete`); await submit();
 ok('Eliminar la score: s\'esborra la fila i la seva imatge del disc', (await body()).includes('Score eliminada') && !existsSync(PUBLIC_DIR + img3) && uploadsNow().join() === uploadsBefore.join());
 
-// 5b) Targeta compacta: una sola superfície, sense caixes interiors, alçada ajustada al contingut i jerarquia visual
-const LAYOUT_JS = (sel) => `(() => {
-  const c = document.querySelector(${JSON.stringify(sel)}); const cr = c.getBoundingClientRect();
-  const q = (s) => c.querySelector(s); const rect = (s) => q(s).getBoundingClientRect(); const fs = (s) => parseFloat(getComputedStyle(q(s)).fontSize);
-  const id = rect('.score__id'), res = rect('.score__result'), foot = rect('.score__foot');
-  // "Caixes": elements grans (més del 40 % de l'amplada i 50 px d'alt) amb fons propi dins la targeta
-  const boxes = [...c.querySelectorAll('*')].filter((e) => { const r = e.getBoundingClientRect(); const m = getComputedStyle(e).backgroundColor.match(/rgba?\\(([^)]+)\\)/); const alpha = m ? (m[1].split(/[ ,\\/]+/)[3] ?? 1) : 0; return r.width > cr.width * 0.4 && r.height > 50 && Number(alpha) > 0; });
-  const fixedH = [...c.querySelectorAll('*')].filter((e) => /px/.test(e.style.height || '')).length;
-  return { h: Math.round(cr.height), sideBySide: res.left >= id.right - 1 && Math.abs(res.top - id.top) < 30, stacked: res.top >= id.bottom - 1, footBelow: foot.top >= Math.max(id.bottom, res.bottom) - 1,
-    boxes: boxes.length, panels: c.querySelectorAll('.score__panel, .score__map, .score__diff-top').length, fixedH, overflowX: c.scrollWidth > c.clientWidth + 1,
-    title: fs('.score__title'), points: fs('.points'), acc: fs('.acc'), diff: fs('.score__diff-name'), player: fs('.score__player-name'), meta: fs('.score__player-meta'),
-    hasAll: ['.stars', '.score__diff-name', '.diff-stats', '.rank', '.points', '.acc', '.hits', '.hit--pp', '.hit--plain', '.avatar', '.score__player-name', '.player-rank', '.player-pp', '.player-date'].every((s) => !!q(s)),
-    statsN: c.querySelectorAll('.diff-stats div').length, hitsN: c.querySelectorAll('.hits li').length };
+// 5b) Targeta-disc: portada quadrada + vinil + fitxa. Totes les targetes d'un llistat fan EXACTAMENT la mateixa mida,
+//     els textos llargs es retallen, no hi ha desbordament horitzontal i el vinil mai surt de la targeta.
+const DISC_JS = (sel) => `(() => {
+  const cards = [...document.querySelectorAll(${JSON.stringify(sel)})]; const r = (e) => e.getBoundingClientRect();
+  const c0 = cards[0]; const q = (s) => c0.querySelector(s); const fs = (s) => parseFloat(getComputedStyle(q(s)).fontSize);
+  const sizes = cards.map((c) => r(c)).map((b) => [Math.round(b.width * 10) / 10, Math.round(b.height * 10) / 10]);
+  const cv = r(q('.cover'));
+  return { n: cards.length, sizes: [...new Set(sizes.map((s) => s.join('x')))], sw: document.documentElement.scrollWidth, iw: innerWidth,
+    cardOverflow: cards.some((c) => c.scrollWidth > c.clientWidth + 1),
+    squareCovers: cards.every((c) => { const b = r(c.querySelector('.cover')); return Math.abs(b.width - b.height) < 1.5; }),
+    title: fs('.score__title'), points: fs('.points'), diff: fs('.score__diff-name'), player: fs('.score__player-name'), meta: fs('.score__player-meta'),
+    hasAll: ['.cover', '.vinyl', '.stars', '.score__diff-name', '.diff-stats', '.rank', '.points', '.acc', '.hits', '.hit--pp', '.hit--plain', '.avatar', '.score__player-name', '.player-rank', '.player-pp', '.player-date'].every((s) => !!q(s)),
+    statsN: c0.querySelectorAll('.diff-stats div').length, hitsN: c0.querySelectorAll('.hits li').length,
+    stampBg: getComputedStyle(q('.rank')).backgroundColor, stampText: q('.rank').textContent.replace(/\\s+/g, ' ').trim(), coverW: cv.width };
 })()`;
+// El vinil queda DINS de la targeta (en repòs i amb focus-within) i, amb focus, assoma més enllà de la portada
+const VINYL_JS = `(() => { const c = document.querySelector('.score'); const card = c.getBoundingClientRect(); const v = c.querySelector('.vinyl').getBoundingClientRect(); const cv = c.querySelector('.cover').getBoundingClientRect();
+  return { inside: v.right <= card.right + 0.5 && v.left >= card.left - 0.5, peek: Math.round((v.right - cv.right) * 10) / 10, sw: document.documentElement.scrollWidth, iw: innerWidth }; })()`;
+const LONG_JS = `(() => { const c = document.querySelector('.score'); const long = 'Mmmmmmmmmm Wwwwwwwwwwwwwwwwwwwww '.repeat(8); const nospace = 'W'.repeat(120);
+  c.querySelector('.score__title a').textContent = long; c.querySelector('.score__credits span:first-child b').textContent = nospace;
+  c.querySelector('.score__credits span:last-child b').textContent = long; c.querySelector('.score__diff-name').textContent = nospace; c.querySelector('.score__player-name').lastChild.textContent = nospace; })()`;
 await setTheme('dark');
-for (const [w, maxH] of [[1280, 215], [768, 215], [390, 380]]) {
-    await viewport(w); await go('/scores?per_page=4');
-    const L = await evalJs(LAYOUT_JS('.score:not(:has(.score__actions))'));
-    ok(`Targeta compacta @${w}: alçada ajustada (${L.h}px ≤ ${maxH}px), sense alçades fixes, sense desbordament`, L.h <= maxH && L.fixedH === 0 && !L.overflowX, JSON.stringify(L));
-    ok(`Targeta @${w}: una sola superfície (cap caixa interior amb fons propi, cap panell antic)`, L.boxes === 0 && L.panels === 0, `caixes=${L.boxes} panells=${L.panels}`);
-    ok(`Targeta @${w}: ${w >= 640 ? 'rang+score a la dreta del títol (mateixa fila)' : 'rang+score sota la dificultat (apilats)'}; dades i jugador a sota`, (w >= 640 ? L.sideBySide : L.stacked) && L.footBelow, JSON.stringify({ s: L.sideBySide, st: L.stacked, f: L.footBelow }));
-    ok(`Targeta @${w}: jerarquia (score ${L.points}px > títol ${L.title}px > nom dificultat ${L.diff}px; jugador ${L.player}px i metadades ${L.meta}px són secundaris)`, L.points > L.title && L.title > L.diff && L.title > L.player && L.player <= 17 && L.meta <= 14 && L.points >= 28 && L.title >= 20, JSON.stringify(L));
-    ok(`Targeta @${w}: conserva tota la informació (estrelles, CS/AR/BPM, rang, score, precisió, 4 cops + PP + combo, jugador amb #rang, PP i data)`, L.hasAll && L.statsN === 3 && L.hitsN === 6);
+for (const w of [320, 390, 768, 1280]) {
+    await viewport(w); await go('/scores?per_page=10');
+    const L = await evalJs(DISC_JS('.score-list .score'));
+    ok(`Targeta-disc @${w}: les ${L.n} targetes fan exactament la mateixa mida (${L.sizes.join(', ')}) i la portada és quadrada`, L.n >= 4 && L.sizes.length === 1 && L.squareCovers, JSON.stringify(L.sizes));
+    ok(`Targeta-disc @${w}: sense desbordament horitzontal (pàgina ni targeta)`, L.sw <= L.iw && !L.cardOverflow, JSON.stringify({ sw: L.sw, iw: L.iw }));
+    await evalJs(LONG_JS);
+    const LL = await evalJs(DISC_JS('.score-list .score'));
+    ok(`Targeta-disc @${w}: amb títol, artista, mapper, dificultat i jugador llarguíssims, continua amb la mateixa mida i sense desbordament`, LL.sizes.length === 1 && LL.sizes[0] === L.sizes[0] && LL.sw <= LL.iw && !LL.cardOverflow, JSON.stringify({ abans: L.sizes, despres: LL.sizes, sw: LL.sw, iw: LL.iw }));
+    ok(`Targeta-disc @${w}: el text complet queda a title (títol, artista, mapper, dificultat, jugador)`, await evalJs(`(() => { const c = document.querySelector('.score'); return [c.querySelector('.score__title a'), c.querySelector('.score__credits span'), c.querySelector('.score__diff-name'), c.querySelector('.score__player-name')].every((e) => e.getAttribute('title') && e.getAttribute('title').length > 0); })()`));
+    ok(`Targeta-disc @${w}: jerarquia (score ${L.points}px > títol ${L.title}px > nom dificultat ${L.diff}px; jugador ${L.player}px i metadades ${L.meta}px secundaris)`, L.points > L.title && L.title > L.diff && L.title > L.player && L.player <= 17 && L.meta <= 14 && L.points >= 28 && L.title >= 20, JSON.stringify(L));
+    ok(`Targeta-disc @${w}: conserva tota la informació (portada, vinil, estrelles, CS/AR/BPM, rang, score, precisió, 4 cops + PP + combo, jugador amb #rang, PP i data)`, L.hasAll && L.statsN === 3 && L.hitsN === 6);
+    ok(`Targeta-disc @${w}: el segell del rang té fons opac propi i la LLETRA del rang com a text (no depèn només del color)`, !/rgba\(.*, 0\)$/.test(L.stampBg) && L.stampBg !== 'transparent' && /(SS|S|A|B|C|D)$/.test(L.stampText) && L.stampText.startsWith('Rang'), L.stampBg + ' | ' + L.stampText);
+    await go('/scores?per_page=10');
+    const V0 = await evalJs(VINYL_JS);
+    await evalJs(`document.querySelector('.score__title a').focus()`); await sleep(700);
+    const V1 = await evalJs(VINYL_JS);
+    ok(`Vinil @${w}: dins de la targeta i sense scroll horitzontal en repòs (assoma ${V0.peek}px) i amb focus (assoma ${V1.peek}px)`, V0.inside && V1.inside && V0.sw <= V0.iw && V1.sw <= V1.iw && V1.peek > V0.peek && V1.peek > 8, JSON.stringify({ V0, V1 }));
 }
+await viewport(1280); await go('/scores?per_page=4');
+ok('Targeta sense imatge: portada generada només amb CSS (degradat cònic + anells radials tintats amb el color de la dificultat)', await evalJs(`(() => { const a = document.querySelector('.score:not(.score--has-image)'); const cs = getComputedStyle(a.querySelector('.cover')); return /conic-gradient/.test(cs.backgroundImage) && /radial-gradient/.test(cs.backgroundImage) && /^#[0-9a-f]{6}$/i.test(getComputedStyle(a).getPropertyValue('--tint').trim()) && !/url\\(/.test(cs.backgroundImage); })()`));
+// Moviment reduït: el vinil ja assomat i quiet (sense transició) i sense animació d'entrada
+await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+await go('/scores?per_page=4');
+const VR = await evalJs(`(() => { const c = document.querySelector('.score'); const v = c.querySelector('.vinyl'); const cs = getComputedStyle(v); const cv = c.querySelector('.cover').getBoundingClientRect(); const vb = v.getBoundingClientRect(); const li = getComputedStyle(c.parentElement); return { td: cs.transitionDuration, peek: Math.round((vb.right - cv.right) * 10) / 10, inside: vb.right <= c.getBoundingClientRect().right + 0.5, anim: li.animationName, sw: document.documentElement.scrollWidth, iw: innerWidth }; })()`);
+ok('Moviment reduït: el vinil ja assomat (>8px) i quiet (transició 0s), dins de la targeta, i les targetes no s\'animen', VR.peek > 8 && /^0s(, 0s)*$/.test(VR.td) && VR.inside && VR.anim === 'none' && VR.sw <= VR.iw, JSON.stringify(VR));
+await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+await go('/scores?per_page=4');
+ok('Sense moviment reduït: les targetes entren amb l\'animació CSS "rise" esglaonada (li:nth-child té retard creixent)', await evalJs(`(() => { const li = [...document.querySelectorAll('.score-list > li')]; const d = li.map((l) => parseFloat(getComputedStyle(l).animationDelay)); return getComputedStyle(li[0]).animationName === 'rise' && d[0] === 0 && d[1] > d[0] && d[2] > d[1]; })()`));
 await viewport(1280); await go('/my-scores');
-const LA = await evalJs(LAYOUT_JS('.score'));
-ok(`Targeta amb accions (Edita/Elimina) @1280: continua compacta (${LA.h}px ≤ 260px) i sense caixes interiors`, LA.h <= 260 && LA.boxes === 0, JSON.stringify(LA));
+const LA = await evalJs(`(() => { const cards = [...document.querySelectorAll('.score-list .score')]; const r = (e) => e.getBoundingClientRect(); const links = cards.flatMap((c) => [...c.querySelectorAll('.score__actions a.btn--sm:not(.btn--official)')]);
+  return { n: cards.length, sizes: [...new Set(cards.map((c) => Math.round(r(c).width) + 'x' + Math.round(r(c).height)))], links: links.length, visible: links.every((a) => r(a).width > 30 && r(a).height > 30 && getComputedStyle(a).visibility === 'visible' && a.tabIndex >= 0), texts: links.slice(0, 2).map((a) => a.textContent.replace(/\\s+/g, ' ').trim()) }; })()`);
+ok('Les meves scores: cada targeta amb Edita/Elimina visibles, enfocables amb teclat i de la mateixa mida', LA.n >= 1 && LA.links >= 2 * LA.n && LA.visible && LA.sizes.length === 1, JSON.stringify(LA));
 await viewport(390); await go('/my-scores');
-const LM = await evalJs(LAYOUT_JS('.score'));
-ok(`Targeta amb accions @390: sense desbordament i sense caixes (${LM.h}px)`, !LM.overflowX && LM.boxes === 0 && LM.h <= 420, JSON.stringify(LM));
-await shot('dark-card-compacta-mobil');
-await viewport(1280); await go('/'); const LH = await evalJs(LAYOUT_JS('.score'));
-ok('Targeta destacada de l\'inici: compacta i sense caixes interiors', LH.boxes === 0 && LH.panels === 0 && !LH.overflowX, JSON.stringify(LH));
-await setTheme('light'); await viewport(1280); await go('/scores?per_page=4'); await shot('light-card-compacta');
-await viewport(768); await go('/scores?per_page=2'); await shot('light-card-compacta-tauleta');
+const LM = await evalJs(DISC_JS('.score-list .score'));
+ok(`Les meves scores @390: mateixa mida, sense desbordament`, LM.sizes.length === 1 && LM.sw <= LM.iw && !LM.cardOverflow, JSON.stringify(LM.sizes));
+await shot('dark-card-disc-mobil');
+await viewport(1280); await go('/'); const LH = await evalJs(VINYL_JS);
+ok('Targeta destacada de l\'inici: vinil dins de la targeta i sense desbordament', LH.inside && LH.sw <= LH.iw, JSON.stringify(LH));
+await setTheme('dark');
+await setTheme('light'); await viewport(1280); await go('/scores?per_page=4'); await shot('light-card-disc');
+await viewport(768); await go('/scores?per_page=2'); await shot('light-card-disc-tauleta');
 await viewport(1280); await go('/scores/' + newId + '/edit'); // (la score de prova ja està eliminada; aquesta ruta només comprova el 404)
 ok('La score de prova eliminada dóna 404 també a l\'edició', (await body()).includes('Pàgina no trobada'));
 
@@ -491,6 +521,7 @@ console.log('\n== 8. Cerca en directe amb fetch al llistat de scores ==');
     await evalJs(`window.__sense_recarrega = 1; true`);
     const cards = () => evalJs(`document.querySelectorAll('[data-results] .score').length`);
     const total0 = await cards();
+    const w0 = await evalJs(`Math.round(document.querySelector('[data-results] .score').getBoundingClientRect().width)`);
     await typeInto('q', 'Mid');
     await sleep(100);
     await typeInto('q', 'Midnight Circuit');            // segona tecla abans dels 300 ms: la primera cerca no s'ha de fer
@@ -500,6 +531,8 @@ console.log('\n== 8. Cerca en directe amb fetch al llistat de scores ==');
     ok('Cerca en directe: el resum es copia a la regió de lectura (role=status)', (await evalJs(`document.querySelector('[data-search-status]').textContent`)).includes('Mostrant 1'));
     ok('Cerca en directe: acabada la petició no queda aria-busy', (await evalJs(`document.querySelector('[data-results]').hasAttribute('aria-busy')`)) === false);
     ok('Cerca en directe: els xips d\'ordre del fragment porten la cerca nova', (await evalJs(`[...document.querySelectorAll('[data-results] a.chip')].every((a) => a.href.includes('q=Midnight'))`)) === true);
+    // Les targetes que arriben per fetch són nodes nous: s'animen (CSS) i es veuen igual que les del servidor
+    ok('Cerca en directe: la targeta que arriba per fetch té la mateixa amplada que al llistat, portada quadrada, vinil dins i sense scroll horitzontal', await evalJs(`(() => { const c = document.querySelector('[data-results] .score'); const b = c.getBoundingClientRect(); const cv = c.querySelector('.cover').getBoundingClientRect(); const v = c.querySelector('.vinyl').getBoundingClientRect(); return Math.round(b.width) === ${w0} && Math.abs(cv.width - cv.height) < 1.5 && v.right <= b.right + 0.5 && document.documentElement.scrollWidth <= innerWidth && getComputedStyle(c.parentElement).animationName === 'rise'; })()`));
 
     await typeInto('q', 'Zzzz sense resultats');
     await sleep(900);
