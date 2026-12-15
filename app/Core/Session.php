@@ -5,6 +5,9 @@
  */
 class Session
 {
+    // avis que es mostra quan la sessio caduca per inactivitat (el login automatic del recorda m el pot retirar)
+    public const EXPIRED_MESSAGE = 'La sessió ha caducat per inactivitat. Torna a iniciar sessió.';
+
     public static function start(array $config): void
     {
         $inactivity = (int) $config['inactivity_time'];
@@ -31,7 +34,7 @@ class Session
             self::destroy();
             session_start();
             if ($wasLoggedIn) {
-                flash('info', 'La sessió ha caducat per inactivitat. Torna a iniciar sessió.');
+                flash('info', self::EXPIRED_MESSAGE);
             }
         }
         $_SESSION['last_activity'] = time();

@@ -76,6 +76,7 @@ function rememberAutoLogin(): void
 
     RememberToken::deleteByHash(rememberHash($token));   // el token vell ja no serveix
     loginUser($user);
+    removeFlash(Session::EXPIRED_MESSAGE);               // la sessio s ha recuperat: l avis de caducitat ja no val
     rememberUser((int) $user['id']);                     // token nou (renovació)
 }
 

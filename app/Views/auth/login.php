@@ -23,6 +23,14 @@
                     <p class="hint" id="remember-hint">Mantindrà la sessió oberta en aquest navegador durant 30 dies.</p>
                 </div>
             </div>
+            <?php if (!empty($siteKey)): ?>
+                <?php // després de 3 intents fallits: reCAPTCHA v2 (necessita JavaScript) ?>
+                <div class="field">
+                    <p id="captcha-label">Verificació de seguretat</p>
+                    <div class="g-recaptcha" data-sitekey="<?= e($siteKey) ?>" aria-labelledby="captcha-label"></div>
+                </div>
+                <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+            <?php endif; ?>
             <button class="btn btn--primary btn--block" type="submit">Inicia sessió</button>
             <p class="form-footer">Encara no tens compte? <a href="<?= e(url('/register')) ?>">Registra't</a></p>
         </form>

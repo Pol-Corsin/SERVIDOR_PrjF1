@@ -27,6 +27,7 @@ require ROOT_PATH . '/app/Helpers/ownership.php';
 require ROOT_PATH . '/app/Helpers/stars.php';
 require ROOT_PATH . '/app/Helpers/upload.php';
 require ROOT_PATH . '/app/Helpers/remember.php';
+require ROOT_PATH . '/app/Helpers/recaptcha.php';
 
 // Autoload senzill: busca la classe a Core, Models i Controllers
 spl_autoload_register(function (string $class): void {

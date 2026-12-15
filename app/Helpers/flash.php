@@ -17,3 +17,13 @@ function takeFlashes(): array
     unset($_SESSION['flash']);
     return $messages;
 }
+
+/** Esborra els missatges pendents amb aquest text exacte (per exemple, un avís que ja no té sentit). */
+function removeFlash(string $message): void
+{
+    foreach ($_SESSION['flash'] ?? [] as $i => $f) {
+        if ($f['message'] === $message) {
+            unset($_SESSION['flash'][$i]);
+        }
+    }
+}

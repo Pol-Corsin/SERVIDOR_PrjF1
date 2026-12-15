@@ -67,7 +67,7 @@ class AuthController extends Controller
     public function showLogin(): void
     {
         $this->guestOnly();
-        $this->view('auth/login', ['title' => 'Inicia sessió', 'values' => [], 'error' => null]);
+        $this->view('auth/login', ['title' => 'Inicia sessió', 'values' => [], 'error' => null, 'siteKey' => $this->captchaKey()]);
     }
 
     public function login(): void
@@ -78,15 +78,28 @@ class AuthController extends Controller
         $username = trim((string) ($_POST['username'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');
 
+        // Després de 3 intents fallits cal el captcha, i es comprova ABANS de mirar usuari i contrasenya
+        if (recaptchaRequired() && !verifyRecaptcha($_POST['g-recaptcha-response'] ?? null)) {
+            $this->view('auth/login', [
+                'title'   => 'Inicia sessió',
+                'values'  => ['username' => mb_substr($username, 0, 20)],
+                'error'   => 'No s\'ha pogut verificar el captcha. Marca la casella i torna-ho a provar.',
+                'siteKey' => $this->captchaKey(),
+            ], 422);
+            return;
+        }
+
         $user = $username !== '' ? User::findByUsername($username) : null;
         $valid = password_verify($password, $user['password_hash'] ?? self::DUMMY_HASH) && $user !== null;
 
         if (!$valid) {
+            addLoginFailure();   // compta l'intent fallit (a la tercera ja es demana el captcha)
             // Missatge genèric: no diu si l'usuari existeix o no
             $this->view('auth/login', [
-                'title'  => 'Inicia sessió',
-                'values' => ['username' => mb_substr($username, 0, 20)],
-                'error'  => 'El nom d\'usuari o la contrasenya no són correctes.',
+                'title'   => 'Inicia sessió',
+                'values'  => ['username' => mb_substr($username, 0, 20)],
+                'error'   => 'El nom d\'usuari o la contrasenya no són correctes.',
+                'siteKey' => $this->captchaKey(),
             ], 401);
             return;
         }
@@ -97,6 +110,7 @@ class AuthController extends Controller
         }
 
         loginUser($user); // regenera l'ID de sessió
+        resetLoginFailures();   // login correcte: el comptador d'intents torna a zero
         // si ha marcat "recorda'm", es crea el token (nomes el hash va a la BD)
         if (!empty($_POST['remember'])) {
             rememberUser((int) $user['id']);
@@ -114,6 +128,12 @@ class AuthController extends Controller
         logoutUser();
         flash('success', 'Has tancat la sessió.');
         $this->redirect('/');
+    }
+
+    /** Clau pública del captcha si cal mostrar-lo al formulari; null si encara no cal. */
+    private function captchaKey(): ?string
+    {
+        return recaptchaRequired() ? recaptchaSiteKey() : null;
     }
 
     /** Si ja hi ha sessió, no té sentit veure login/registre. */

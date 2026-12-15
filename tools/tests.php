@@ -119,6 +119,8 @@ $TINY_WEBP = base64_decode('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==');
 $errorLog = $root . '/storage/logs/error.log';
 $uploadsDir = $root . '/public/uploads/scores';
 $uploadsInitial = array_values(array_diff(scandir($uploadsDir), ['.', '..']));
+// ultima score abans dels tests: les scores amb id superior les han creat els tests i es netegen al final
+$scoreMaxBefore = (int) $pdo->query("SELECT COALESCE(MAX(id), 0) FROM scores")->fetchColumn();
 $logBefore = freshIsFile($errorLog) ? filesize($errorLog) : 0;
 $suffix = substr(bin2hex(random_bytes(4)), 0, 6);
 $user = "test_$suffix";
@@ -687,6 +689,41 @@ try {
     curl_close($ch);
 
     // -------------------------------------------------------------------------------------
+    section('4b. reCAPTCHA després de 3 intents fallits');
+    $siteKey = $config['recaptcha']['site_key'] ?? '';
+    check('La configuració té les claus de prova de Google (no escrites al codi)', $siteKey !== '' && ($config['recaptcha']['secret_key'] ?? '') !== '');
+    $jarC = newJar();
+    $wrong = fn(string $u) => req('POST', '/login', ['csrf_token' => csrf('/login', $jarC), 'username' => $u, 'password' => 'Incorrecta2026'], $jarC);
+    check('Sense intents fallits no hi ha captcha al formulari', !str_contains(req('GET', '/login', [], $jarC)['body'], 'g-recaptcha'));
+    $wrong($user); $r = $wrong($user);
+    check('Després de 2 intents fallits encara no hi ha captcha', !str_contains($r['body'], 'g-recaptcha'));
+    $r = $wrong($user);
+    check('A la 3a fallada el formulari ja mostra el reCAPTCHA amb la clau pública de la configuració', str_contains($r['body'], 'class="g-recaptcha"') && str_contains($r['body'], 'data-sitekey="' . $siteKey . '"') && str_contains($r['body'], 'recaptcha/api.js'));
+    check('El captcha també es mostra en tornar a obrir /login', str_contains(req('GET', '/login', [], $jarC)['body'], 'g-recaptcha'));
+
+    $post = fn(array $extra) => req('POST', '/login', array_merge(['csrf_token' => csrf('/login', $jarC), 'username' => $user, 'password' => $goodPass], $extra), $jarC);
+    $r = $post([]);
+    check('Contrasenya CORRECTA però sense captcha: 422 amb error genèric i sense sessió', $r['status'] === 422 && str_contains($r['body'], 'No s&#039;ha pogut verificar el captcha') && req('GET', '/my-scores', [], $jarC)['status'] === 302);
+    $r = $post(['g-recaptcha-response' => '']);
+    check('Captcha buit: tampoc no compta com a login vàlid (422)', $r['status'] === 422 && req('GET', '/my-scores', [], $jarC)['status'] === 302);
+    $r = req('POST', '/login', ['csrf_token' => csrf('/login', $jarC), 'username' => $user, 'password' => 'Incorrecta2026', 'g-recaptcha-response' => 'resposta-de-prova'], $jarC);
+    check('Captcha resolt però contrasenya incorrecta: 401 amb el missatge genèric (es comprova després del captcha)', $r['status'] === 401 && str_contains($r['body'], 'no són correctes'));
+    $r = $post(['g-recaptcha-response' => ['a']]);
+    check('g-recaptcha-response en forma d\'array: 422, sense error 500', $r['status'] === 422);
+    $r = $post(['g-recaptcha-response' => 'resposta-de-prova']);
+    check('Captcha resolt (claus de prova) + credencials correctes: login (302 a /my-scores)', $r['status'] === 302 && str_ends_with($r['location'], '/my-scores') && req('GET', '/my-scores', [], $jarC)['status'] === 200);
+    $sf = rtrim((str_contains($sp = (ini_get('session.save_path') ?: 'C:/xampp/tmp'), ';') ? substr($sp, strrpos($sp, ';') + 1) : $sp), '/\\') . '/sess_' . sessionId($jarC);
+    check('Login correcte: el comptador d\'intents fallits es posa a zero', freshIsFile($sf) && !str_contains(file_get_contents($sf), 'login_failures'));
+    req('POST', '/logout', ['csrf_token' => csrf('/my-scores', $jarC)], $jarC);
+
+    // La funció de verificació, sola: tot el que no sigui una resposta correcta de Google és "no vàlid"
+    if (!defined('ROOT_PATH')) { define('ROOT_PATH', $root); }
+    require_once $root . '/app/Helpers/recaptcha.php';
+    check('verifyRecaptcha: resposta buida, null o array -> false', !verifyRecaptcha('') && !verifyRecaptcha(null) && !verifyRecaptcha(['x']));
+    check('verifyRecaptcha: sense xarxa (servidor inabastable) -> false, sense excepció ni 500', verifyRecaptcha('resposta-de-prova', 'http://127.0.0.1:9/') === false);
+    check('verifyRecaptcha: el servidor respon, però no és JSON de Google -> false', verifyRecaptcha('resposta-de-prova', $base . '/login') === false);
+
+    // -------------------------------------------------------------------------------------
     section('7b. Recorda\'m (remember me)');
     $q = $pdo->prepare('SELECT id FROM users WHERE username = ?'); $q->execute([$user]); $uid = (int) $q->fetch()['id'];
     $tokensOf = function () use ($pdo, $uid): array { $s = $pdo->prepare('SELECT token_hash, expires_at FROM remember_tokens WHERE user_id = ?'); $s->execute([$uid]); return $s->fetchAll(); };
@@ -775,6 +812,19 @@ try {
         $r = req('GET', '/login', [], $jar3);
         check('Es mostra l\'avís "La sessió ha caducat per inactivitat"', str_contains($r['body'], 'caducat per inactivitat'));
         check('Després de caducar, ja no hi ha accés a /my-scores', req('GET', '/my-scores', [], $jar3)['status'] === 302);
+
+        // Amb "recorda'm": en caducar la sessió el login automàtic la recupera i l'avís NO s'ha de mostrar
+        $jar4 = newJar();
+        req('POST', '/login', ['csrf_token' => csrf('/login', $jar4), 'username' => $user, 'password' => $goodPass, 'remember' => '1'], $jar4);
+        $file4 = rtrim($savePath, '/\\') . '/sess_' . sessionId($jar4);
+        if (freshIsFile($file4)) {
+            file_put_contents($file4, preg_replace('/last_activity\|i:\d+;/', 'last_activity|i:' . (time() - 46 * 60) . ';', file_get_contents($file4)));
+            $r = req('GET', '/my-scores', [], $jar4);
+            check('Sessió caducada AMB recorda\'m: el login automàtic la recupera (200) i NO es mostra l\'avís de caducitat', $r['status'] === 200 && !str_contains($r['body'], 'caducat per inactivitat'));
+            check('...i tampoc no apareix a la pàgina següent', !str_contains(req('GET', '/scores', [], $jar4)['body'], 'caducat per inactivitat'));
+            req('POST', '/logout', ['csrf_token' => csrf('/my-scores', $jar4)], $jar4);
+        }
+        $pdo->prepare('DELETE FROM remember_tokens WHERE user_id = ?')->execute([$uid]);
     }
 
     // -------------------------------------------------------------------------------------
@@ -846,13 +896,16 @@ try {
         check("$p: jerarquia d'encapçalaments sense salts", !$skip, implode(',', $levels));
     }
 } finally {
-    // Neteja: primer les imatges de les scores de prova (l'esborrat en cascada de la BD no toca el disc), després les dades
-    foreach ($pdo->query("SELECT s.image_path FROM scores s JOIN users u ON u.id = s.user_id WHERE u.username LIKE 'test\_%' AND s.image_path IS NOT NULL")->fetchAll() as $im) {
+    // Neteja: primer les imatges de les scores de prova (l'esborrat de la BD no toca el disc), després les dades.
+    // Les scores de prova son les creades durant la prova (id > $scoreMaxBefore) i d'un usuari test_* o sense propietari
+    // (en esborrar un usuari, les seves scores queden amb user_id NULL, ja no s'esborren en cascada).
+    foreach ($pdo->query("SELECT s.image_path FROM scores s LEFT JOIN users u ON u.id = s.user_id WHERE s.id > $scoreMaxBefore AND (s.user_id IS NULL OR u.username LIKE 'test\_%') AND s.image_path IS NOT NULL")->fetchAll() as $im) {
         if (preg_match('#^uploads/scores/[a-f0-9]{32}\.(jpg|png|webp)$#', $im['image_path'])) { @unlink($root . '/public/' . $im['image_path']); }
     }
     foreach (glob(sys_get_temp_dir() . '/tst_*/*') ?: [] as $tf) { @unlink($tf); }
     foreach (glob(sys_get_temp_dir() . '/tst_*', GLOB_ONLYDIR) ?: [] as $td) { @rmdir($td); }
-    // Neteja: només dades de prova (les scores es borren en cascada)
+    // Neteja: només dades de prova (primer les scores, després els usuaris)
+    $pdo->exec("DELETE s FROM scores s LEFT JOIN users u ON u.id = s.user_id WHERE s.id > $scoreMaxBefore AND (s.user_id IS NULL OR u.username LIKE 'test\\_%')");
     $pdo->prepare("DELETE FROM users WHERE username LIKE 'test\\_%'")->execute();
     foreach (glob(sys_get_temp_dir() . '/jar*') as $j) { @unlink($j); }
 }
