@@ -25,7 +25,11 @@ class ScoreController extends Controller
 
     // ------------------------------------------------------------ Part pública
 
-    public function index(): void
+    /**
+     * Dades del llistat segons els paràmetres de la URL (q, sort, dir, rank, per_page, page).
+     * El fan servir la pàgina completa i el fragment del fetch, així tots dos mostren exactament el mateix.
+     */
+    private function listData(): array
     {
         // Tots els valors de la URL es validen contra llistes blanques o rangs
         $sort = isset(Score::SORTS[$this->query('sort')]) ? $this->query('sort') : 'recent';
@@ -36,14 +40,16 @@ class ScoreController extends Controller
         $perPage = filter_var($this->query('per_page'), FILTER_VALIDATE_INT);
         $perPage = in_array($perPage, Score::PAGE_SIZES, true) ? $perPage : Score::DEFAULT_PER_PAGE;
 
-        $total = Score::countPublished($rank);
+        // text de cerca: net i de com a màxim 100 caràcters (el LIKE amb paràmetres és al model)
+        $q = cleanSearchTerm($this->query('q'));
+
+        $total = Score::countPublished($rank, $q);
         $pages = max(1, (int) ceil($total / $perPage));
         $page = filter_var($this->query('page'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
         $page = min($page, $pages); // una pàgina inexistent es corregeix a l'última
 
-        $this->view('scores/index', [
-            'title'   => 'Totes les scores',
-            'scores'  => Score::listPublished($sort, $rank, $page, $perPage, $dir),
+        return [
+            'scores'  => Score::listPublished($sort, $rank, $page, $perPage, $dir, $q),
             'sort'    => $sort,
             'dir'     => $dir,
             'rank'    => $rank,
@@ -51,7 +57,33 @@ class ScoreController extends Controller
             'pages'   => $pages,
             'perPage' => $perPage,
             'total'   => $total,
-        ]);
+            'q'       => $q,
+        ];
+    }
+
+    public function index(): void
+    {
+        $data = $this->listData();
+        // Sense JavaScript: en prémer Enter el formulari envia s=1 i la cerca es desa a l'historial.
+        // Els enllaços (ordre, pàgines, cerques recents) no porten s=1, així que no desen res.
+        if ($data['q'] !== '' && $this->query('s') === '1') {
+            saveSearchIfNew($data['q']);
+        }
+        $this->view('scores/index', ['title' => 'Totes les scores', 'recent' => recentSearches()] + $data);
+    }
+
+    /** Fragment d'HTML amb el resultat de la cerca (el demana el JS amb fetch mentre l'usuari escriu). No desa res. */
+    public function search(): void
+    {
+        $this->fragment('partials/score-results', $this->listData());
+    }
+
+    /** Desa una cerca (el JS l'envia quan l'usuari deixa d'escriure uns segons). POST + CSRF. Torna les cerques recents. */
+    public function saveSearch(): void
+    {
+        $this->requireValidCsrf();
+        saveSearchIfNew(cleanSearchTerm($_POST['q'] ?? ''));
+        $this->fragment('partials/recent-searches', ['recent' => recentSearches()]);
     }
 
     public function show(int $id): void

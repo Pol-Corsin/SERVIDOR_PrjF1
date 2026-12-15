@@ -163,4 +163,77 @@
     // ------------------------------------------------------------------
     var summary = document.getElementById('resum-errors');
     if (summary) { summary.focus(); }
+
+    // ------------------------------------------------------------------
+    // 7) Cerca en directe al llistat de scores. Sense JS el formulari funciona igual (GET amb Enter).
+    //    - 300 ms després de l'última tecla es demana el fragment d'HTML amb fetch (cancel·lant la petició anterior).
+    //    - Si l'usuari deixa d'escriure uns segons, la cerca es desa (POST amb CSRF) i s'actualitzen les cerques recents.
+    // ------------------------------------------------------------------
+    var searchForm = document.querySelector('[data-search-form]');
+    var resultsBox = document.querySelector('[data-results]');
+    if (searchForm && resultsBox && window.fetch && window.AbortController) {
+        var searchInput = searchForm.querySelector('input[name="q"]');
+        var searchStatus = document.querySelector('[data-search-status]');
+        var recentBox = document.querySelector('[data-recent-searches]');
+        var searchTimer = null;     // espera de 300 ms abans de cercar
+        var saveTimer = null;       // espera abans de desar la cerca a l'historial
+        var searchRequest = null;   // AbortController de la petició en curs
+
+        // Paràmetres de la cerca: el text i els camps ocults (ordre, direcció, rang, mida). El botó s=1 no hi entra.
+        var searchParams = function () {
+            var params = new URLSearchParams();
+            if (searchInput.value.trim() !== '') { params.set('q', searchInput.value.trim()); }
+            searchForm.querySelectorAll('input[type="hidden"]').forEach(function (h) { params.append(h.name, h.value); });
+            return params.toString();
+        };
+
+        var runSearch = function () {
+            if (searchRequest) { searchRequest.abort(); }          // la cerca anterior ja no interessa
+            searchRequest = new AbortController();
+            var query = searchParams();
+            resultsBox.setAttribute('aria-busy', 'true');
+            searchStatus.textContent = 'Buscant…';
+            fetch(searchForm.getAttribute('data-search-url') + (query ? '?' + query : ''), {
+                signal: searchRequest.signal,
+                credentials: 'same-origin'
+            }).then(function (response) {
+                if (!response.ok) { throw new Error('HTTP ' + response.status); }
+                return response.text();
+            }).then(function (html) {
+                resultsBox.innerHTML = html;                        // fragment del servidor (ja escapat)
+                resultsBox.removeAttribute('aria-busy');
+                history.replaceState(null, '', searchForm.getAttribute('action') + (query ? '?' + query : ''));
+                var summary = resultsBox.querySelector('[data-summary]');
+                searchStatus.textContent = summary ? summary.textContent.replace(/\s+/g, ' ').trim() : '';
+            }).catch(function (error) {
+                if (error.name === 'AbortError') { return; }        // una cerca més nova ha cancel·lat aquesta
+                resultsBox.removeAttribute('aria-busy');
+                searchStatus.textContent = 'Ara mateix no s\'ha pogut cercar. Prem Enter per cercar recarregant la pàgina.';
+            });
+        };
+
+        var saveSearch = function () {
+            var text = searchInput.value.trim();
+            if (text === '' || !recentBox) { return; }
+            var body = new URLSearchParams();
+            body.set('csrf_token', searchForm.getAttribute('data-csrf'));
+            body.set('q', text);
+            fetch(searchForm.getAttribute('data-save-url'), { method: 'POST', body: body, credentials: 'same-origin' })
+                .then(function (response) { return response.ok ? response.text() : null; })
+                .then(function (html) { if (html !== null) { recentBox.innerHTML = html; } })
+                .catch(function () { /* l'historial és secundari: si falla, no es diu res */ });
+        };
+
+        searchInput.addEventListener('input', function () {
+            clearTimeout(searchTimer);
+            clearTimeout(saveTimer);
+            searchTimer = setTimeout(runSearch, 300);
+            saveTimer = setTimeout(saveSearch, 2500);
+        });
+        // Enter: s'envia el formulari de manera normal (el servidor desa la cerca); no cal res més
+        searchForm.addEventListener('submit', function () {
+            clearTimeout(searchTimer);
+            clearTimeout(saveTimer);
+        });
+    }
 })();

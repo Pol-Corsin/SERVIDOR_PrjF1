@@ -340,3 +340,13 @@ legend { padding: 0; margin-bottom: var(--s3); font-size: 1.25rem; font-weight: 
 .table thead th { font-weight: 900; border-bottom: 2px solid var(--line); }
 .table tbody tr:last-child th, .table tbody tr:last-child td { border-bottom: 0; }
 .table tbody th { font-weight: 800; }
+
+/* Cerca del llistat de scores */
+.search { margin-bottom: var(--s3); }
+.search label { display: block; margin-bottom: var(--s2); font-weight: 800; }
+.search__row { display: flex; flex-wrap: wrap; gap: var(--s3); }
+.search__row .input { flex: 1 1 14rem; min-width: 0; }
+.search-recent { margin-bottom: var(--s4); }
+.search-recent p { margin: 0 0 var(--s2); color: var(--muted); font-weight: 700; }
+[data-results][aria-busy="true"] { opacity: .55; transition: opacity .15s; }
+@media (prefers-reduced-motion: reduce) { [data-results][aria-busy="true"] { transition: none; } }

@@ -54,10 +54,34 @@ class Score
         return ['', []];
     }
 
-    /** Nombre de scores publicades (amb filtre de rang opcional). */
-    public static function countPublished(?string $rank = null): int
+    /**
+     * Filtre de cerca: el text apareix al títol, a l'artista o al mapper. Els caràcters especials de LIKE
+     * (% _ i el caràcter d'escapada !) s'escapen perquè es busquin com a text normal. Tot va amb paràmetres.
+     */
+    private static function searchFilter(string $q): array
     {
-        [$where, $params] = self::rankFilter($rank);
+        if ($q === '') {
+            return ['', []];
+        }
+        $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $q) . '%';
+        return [
+            " AND (s.beatmap_title LIKE :q1 ESCAPE '!' OR s.artist LIKE :q2 ESCAPE '!' OR s.mapper LIKE :q3 ESCAPE '!')",
+            [':q1' => $like, ':q2' => $like, ':q3' => $like],
+        ];
+    }
+
+    /** Filtres del llistat junts: rang i cerca. */
+    private static function filters(?string $rank, string $q): array
+    {
+        [$rankSql, $rankParams] = self::rankFilter($rank);
+        [$searchSql, $searchParams] = self::searchFilter($q);
+        return [$rankSql . $searchSql, $rankParams + $searchParams];
+    }
+
+    /** Nombre de scores publicades (amb filtre de rang i cerca opcionals). */
+    public static function countPublished(?string $rank = null, string $q = ''): int
+    {
+        [$where, $params] = self::filters($rank, $q);
         $stmt = Database::connection()->prepare('SELECT COUNT(*) FROM scores s WHERE s.is_published = 1' . $where);
         $stmt->execute($params);
         return (int) $stmt->fetchColumn();
@@ -70,15 +94,15 @@ class Score
         return isset(self::DIRS[$dir]) ? $dir : $opt['dir'];
     }
 
-    /** Una pàgina de scores publicades, amb ordenació i filtre de rang (valors desconeguts s'ignoren). */
-    public static function listPublished(string $sort = 'recent', ?string $rank = null, int $page = 1, int $perPage = self::DEFAULT_PER_PAGE, ?string $dir = null): array
+    /** Una pàgina de scores publicades, amb ordenació, filtre de rang i cerca (valors desconeguts s'ignoren). */
+    public static function listPublished(string $sort = 'recent', ?string $rank = null, int $page = 1, int $perPage = self::DEFAULT_PER_PAGE, ?string $dir = null, string $q = ''): array
     {
         $perPage = in_array($perPage, self::PAGE_SIZES, true) ? $perPage : self::DEFAULT_PER_PAGE;
         // columna i direccio surten de les llistes blanques, mai directament de la URL
         $column = (self::SORTS[$sort] ?? self::SORTS['recent'])['column'];
         $direction = strtoupper(self::effectiveDir($sort, $dir));
         $orderBy = $column . ' ' . $direction . ', s.id ' . $direction;
-        [$where, $params] = self::rankFilter($rank);
+        [$where, $params] = self::filters($rank, $q);
         $sql = 'SELECT ' . self::SELECT . self::FROM . 'WHERE s.is_published = 1' . $where
             . ' ORDER BY ' . $orderBy . ' LIMIT :limit OFFSET :offset';
 

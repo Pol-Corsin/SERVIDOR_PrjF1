@@ -20,6 +20,14 @@ class Controller
         require ROOT_PATH . '/app/Views/layouts/main.php';
     }
 
+    /** Renderitza app/Views/<vista>.php SENSE el layout (un fragment d'HTML per a les peticions fetch del JS). */
+    protected function fragment(string $view, array $data = [], int $status = 200): void
+    {
+        http_response_code($status);
+        extract($data, EXTR_SKIP);
+        require ROOT_PATH . '/app/Views/' . $view . '.php';
+    }
+
     protected function redirect(string $path): void
     {
         header('Location: ' . url($path));

@@ -673,6 +673,135 @@ try {
     check('Amb sessió: Cache-Control no-store', stripos($r['headers'], 'Cache-Control: no-store') !== false);
 
     // -------------------------------------------------------------------------------------
+    section('6k. Cerca: títol, artista i mapper, comodins LIKE, injecció, ordre i pàgines, fragment i historial');
+    $zs = $suffix;
+    $mkS = $pdo->prepare("INSERT INTO scores (user_id, beatmap_title, artist, difficulty_name, mapper, score, accuracy, max_combo, rank_result, is_published) VALUES (NULL, ?, ?, 'D', ?, 1, 50, 1, 'B', 1)");
+    $newS = function (string $title, string $artist = 'ArtistaX', string $mapper = 'MapperX') use ($mkS, $pdo): int { $mkS->execute([$title, $artist, $mapper]); return (int) $pdo->lastInsertId(); };
+    $sT = $newS("Ztit$zs alfa"); $sA = $newS('Titol2', "Zart$zs beta"); $sM = $newS('Titol3', 'Artista3', "Zmap$zs gamma");
+    $sP1 = $newS("Zpct$zs 100% fet"); $sP2 = $newS("Zpct$zs 100x fet");
+    $sU1 = $newS("Zund$zs a_b"); $sU2 = $newS("Zund$zs aXb");
+    $sC = [$newS("Zcmb$zs B"), $newS("Zcmb$zs A"), $newS("Zcmb$zs C")];
+    $titlesOf = function (string $html): array { preg_match_all('/score__title"><a[^>]*>([^<]+)/', $html, $mm); return array_map(fn($t) => html_entity_decode($t, ENT_QUOTES), $mm[1]); };
+    $search = fn(string $qs, string $jarS = '') => req('GET', '/scores?' . $qs, [], $jarS);
+    $qq = fn(string $term) => 'q=' . urlencode($term);
+    $totalAll = (int) $pdo->query('SELECT COUNT(*) FROM scores WHERE is_published = 1')->fetchColumn();
+
+    // --- cada camp
+    check('Cerca pel TÍTOL: només la score que coincideix', $titlesOf($search($qq("Ztit$zs"))['body']) === ["Ztit$zs alfa"]);
+    check('Cerca per l\'ARTISTA', $titlesOf($search($qq("Zart$zs"))['body']) === ['Titol2']);
+    check('Cerca pel MAPPER', $titlesOf($search($qq("Zmap$zs"))['body']) === ['Titol3']);
+    check('La cerca no distingeix majúscules/minúscules', $titlesOf($search($qq(strtolower("ZTIT$zs")))['body']) === ["Ztit$zs alfa"]);
+    check('Cerca d\'una part del text (a mig mot)', $titlesOf($search($qq("tit$zs al"))['body']) === ["Ztit$zs alfa"]);
+    $r = $search($qq("Zno$zs-existeix"));
+    check('Sense resultats: missatge "Cap resultat", cap targeta i res d\'error (200)', $r['status'] === 200 && str_contains($r['body'], 'Cap resultat per') && $titlesOf($r['body']) === [] && str_contains($r['body'], '0 scores per'));
+    check('Sense resultats no es mostra el paginador', !str_contains($r['body'], 'aria-label="Paginació"'));
+
+    // --- comodins de LIKE: % i _ es busquen com a text
+    check('"%" es busca com a text: "100%" només troba el títol que té el signe %', $titlesOf($search($qq("Zpct$zs 100%"))['body']) === ["Zpct$zs 100% fet"]);
+    check('"_" es busca com a text: "a_b" no troba "aXb"', $titlesOf($search($qq("Zund$zs a_b"))['body']) === ["Zund$zs a_b"]);
+    $pctTotal = (int) preg_replace('/\D+/', '', (preg_match('/Mostrant \d+–\d+ de (\d+)/', $search($qq('%'))['body'], $mm) ? $mm[1] : '0'));
+    check('Cercar només "%" NO retorna tot el llistat (no és un comodí)', $pctTotal < $totalAll, "$pctTotal de $totalAll");
+    $uTotal = preg_match('/Mostrant \d+–\d+ de (\d+)/', $search($qq('_'))['body'], $mm) ? (int) $mm[1] : 0;
+    check('Cercar només "_" NO retorna tot el llistat', $uTotal < $totalAll, "$uTotal de $totalAll");
+    check('Cercar "!" (el caràcter d\'escapada) no dóna error', $search($qq('!'))['status'] === 200 && $search($qq('!!%_'))['status'] === 200);
+
+    // --- injecció SQL i XSS
+    $scoresBefore = (int) $pdo->query('SELECT COUNT(*) FROM scores')->fetchColumn();
+    foreach (["' OR 1=1 --", "\"; DROP TABLE scores; --", "x' UNION SELECT username,password_hash,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1 FROM users --", '\\'] as $payload) {
+        $r = $search($qq($payload));
+        check('Injecció a la cerca (' . substr($payload, 0, 18) . '...): 200, cap resultat i sense filtrar hashes', $r['status'] === 200 && $titlesOf($r['body']) === [] && !str_contains($r['body'], '$2y$'));
+    }
+    check('Taula scores intacta després de les injeccions', (int) $pdo->query('SELECT COUNT(*) FROM scores')->fetchColumn() === $scoresBefore);
+    $r = $search($qq('<script>alert(1)</script>'));
+    check('XSS: el text cercat surt ESCAPAT al camp i al resum', !str_contains($r['body'], '<script>alert(1)') && str_contains($r['body'], '&lt;script&gt;alert(1)&lt;/script&gt;'));
+    $r = $search('q[]=a&sort[]=pp');
+    check('Cerca en forma d\'array: s\'ignora (200)', $r['status'] === 200);
+    $r = $search($qq(str_repeat('ab', 150)));
+    check('El text de cerca es limita a 100 caràcters', preg_match('/id="q" name="q" value="([^"]*)"/', $r['body'], $mm) === 1 && mb_strlen($mm[1]) === 100);
+
+    // --- formulari sense JS
+    $b = $search('sort=title&dir=desc&q=' . urlencode("Zcmb$zs"))['body'];
+    check('Formulari de cerca: GET a /scores, role="search", etiqueta i valor precarregat', str_contains($b, 'role="search"') && str_contains($b, 'method="get"') && str_contains($b, '<label for="q">') && str_contains($b, 'value="Zcmb' . $zs . '"'));
+    check('El formulari conserva ordre i direcció en camps ocults', str_contains($b, 'name="sort" value="title"') && str_contains($b, 'name="dir" value="desc"'));
+    check('El token CSRF del desat va a un atribut data-, no a un camp del formulari GET (no viatja per la URL)', str_contains($b, 'data-csrf="') && !str_contains($b, 'name="csrf_token"'));
+
+    // --- cerca + ordre + direcció + pàgina
+    check('Cerca + ordre per títol ascendent: A, B, C', $titlesOf($search($qq("Zcmb$zs") . '&sort=title')['body']) === ["Zcmb$zs A", "Zcmb$zs B", "Zcmb$zs C"]);
+    check('Cerca + ordre per títol descendent: C, B, A', $titlesOf($search($qq("Zcmb$zs") . '&sort=title&dir=desc')['body']) === ["Zcmb$zs C", "Zcmb$zs B", "Zcmb$zs A"]);
+    $p1 = $search($qq("Zcmb$zs") . '&sort=title&per_page=2'); $p2 = $search($qq("Zcmb$zs") . '&sort=title&per_page=2&page=2');
+    check('Cerca + paginació: pàgina 1 amb 2 targetes i pàgina 2 amb la resta, sense repetir-ne cap', $titlesOf($p1['body']) === ["Zcmb$zs A", "Zcmb$zs B"] && $titlesOf($p2['body']) === ["Zcmb$zs C"] && str_contains($p1['body'], 'de 3 scores per «Zcmb' . $zs . '»'));
+    check('Els enllaços de pàgina conserven q, ordre i mida', preg_match('#href="[^"]*q=Zcmb' . $zs . '&amp;sort=title&amp;per_page=2&amp;page=2"#', $p1['body']) === 1);
+    check('Els xips d\'ordre, rang i mida conserven la cerca', preg_match('#href="[^"]*q=Zcmb' . $zs . '&amp;sort=pp[^"]*"[^>]*>PP#', $p1['body']) === 1 && preg_match('#href="[^"]*q=Zcmb' . $zs . '[^"]*rank=SS[^"]*"#', $p1['body']) === 1);
+    check('Cerca + filtre de rang: les de rang B surten i les de rang SS no', count($titlesOf($search($qq("Zcmb$zs") . '&rank=B')['body'])) === 3 && $titlesOf($search($qq("Zcmb$zs") . '&rank=SS')['body']) === []);
+
+    // --- fragment AJAX
+    $full = $search($qq("Zcmb$zs") . '&sort=title&dir=desc&per_page=2')['body'];
+    $fr = req('GET', '/scores/search?' . $qq("Zcmb$zs") . '&sort=title&dir=desc&per_page=2');
+    $norm = fn(string $h) => preg_replace('/\s+/', ' ', $h);
+    check('Fragment /scores/search: 200, HTML sense layout (ni <html> ni formulari de cerca)', $fr['status'] === 200 && !str_contains($fr['body'], '<html') && !str_contains($fr['body'], 'role="search"') && str_contains($fr['body'], 'data-summary'));
+    check('El fragment té les mateixes targetes que la pàgina completa i el mateix ordre', $titlesOf($fr['body']) === $titlesOf($full) && $titlesOf($fr['body']) === ["Zcmb$zs C", "Zcmb$zs B"]);
+    check('El fragment està inclòs tal qual a la pàgina completa (mateix partial)', str_contains($norm($full), $norm(trim($fr['body']))));
+    check('El fragment escapa també el text cercat i no desa res', !str_contains(req('GET', '/scores/search?' . $qq('<b>x</b>'))['body'], '<b>x</b>'));
+    check('El fragment amb sense resultats mostra "Cap resultat"', str_contains(req('GET', '/scores/search?' . $qq("Zno$zs-res"))['body'], 'Cap resultat'));
+
+    // --- JS: elements clau (el comportament real es comprova al navegador)
+    $js = (string) file_get_contents($root . '/public/js/app.js');
+    check('app.js: input amb retard de 300 ms, AbortController, fetch i history.replaceState', str_contains($js, 'setTimeout(runSearch, 300)') && str_contains($js, 'new AbortController()') && str_contains($js, 'fetch(') && str_contains($js, 'history.replaceState') && str_contains($js, 'aria-busy'));
+
+    // --- historial de cerques
+    $zt = "zzt$zs";                                           // totes les cerques desades de les proves comencen per "zzt" (neteja)
+    $cntS = fn(string $t) => (int) $pdo->query("SELECT COUNT(*) FROM searches WHERE query_text = " . $pdo->quote($t))->fetchColumn();
+    $jarV = newJar();                                          // visitant sense sessió
+    $search($qq("{$zt}v1"), $jarV);
+    check('Sense s=1 (enllaços, paginació) la cerca NO es desa', $cntS("{$zt}v1") === 0);
+    $search($qq("{$zt}v1") . '&s=1', $jarV);
+    check('Enter (s=1) desa la cerca; un visitant sense sessió: user_id NULL', $cntS("{$zt}v1") === 1 && (int) $pdo->query("SELECT COUNT(*) FROM searches WHERE query_text = '{$zt}v1' AND user_id IS NULL")->fetchColumn() === 1);
+    $search($qq("{$zt}v1") . '&s=1', $jarV); $search($qq(strtoupper("{$zt}v1")) . '&s=1', $jarV);
+    check('La mateixa cerca seguida (també en majúscules) no es repeteix', $cntS("{$zt}v1") === 1);
+    $search($qq("{$zt}v2") . '&s=1', $jarV); $search($qq("{$zt}v1") . '&s=1', $jarV);
+    check('A, B, A: la repetició NO seguida sí que es desa', $cntS("{$zt}v1") === 2 && $cntS("{$zt}v2") === 1);
+    $n0 = (int) $pdo->query("SELECT COUNT(*) FROM searches WHERE query_text LIKE 'zzt%'")->fetchColumn();
+    $search('q=&s=1', $jarV); $search('q=%20%20&s=1', $jarV);
+    check('Les cerques buides (o només espais) no es desen', (int) $pdo->query("SELECT COUNT(*) FROM searches WHERE query_text LIKE 'zzt%'")->fetchColumn() === $n0 && (int) $pdo->query("SELECT COUNT(*) FROM searches WHERE TRIM(query_text) = ''")->fetchColumn() === 0);
+    check('El visitant sense sessió no veu historial', !str_contains($search('', $jarV)['body'], 'Cerques recents'));
+    $search($qq("{$zt}" . str_repeat('x', 200)) . '&s=1', $jarV);
+    check('Text llarg: es desa limitat a 100 caràcters', (int) $pdo->query("SELECT COUNT(*) FROM searches WHERE query_text LIKE 'zzt%' AND CHAR_LENGTH(query_text) > 100")->fetchColumn() === 0 && (int) $pdo->query("SELECT COUNT(*) FROM searches WHERE query_text = '" . substr($zt . str_repeat('x', 200), 0, 100) . "'")->fetchColumn() === 1);
+
+    // usuari amb sessió
+    $sName = "test_srch$zs";
+    $pdo->prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)')->execute([$sName, password_hash($goodPass, PASSWORD_DEFAULT)]); $sId = (int) $pdo->lastInsertId();
+    $jarS = newJar();
+    req('POST', '/login', ['csrf_token' => csrf('/login', $jarS), 'username' => $sName, 'password' => $goodPass], $jarS);
+    foreach (['a', 'b', 'c', 'a', 'd', 'e', 'f', 'g'] as $t) { $search($qq("{$zt}u$t") . '&s=1', $jarS); }
+    check('Amb sessió, les cerques es desen amb el seu user_id (A,B,C,A,D,E,F,G = 8 files)', (int) $pdo->query("SELECT COUNT(*) FROM searches WHERE user_id = $sId")->fetchColumn() === 8);
+    $b = $search('', $jarS)['body'];
+    preg_match('#<ul class="chips" aria-labelledby="lbl-recents">(.*?)</ul>#s', $b, $mm);
+    preg_match_all('#<a class="chip" href="([^"]*)">([^<]*)</a>#', $mm[1] ?? '', $links, PREG_SET_ORDER);
+    $shown = array_map(fn($l) => $l[2], $links);
+    check('Es mostren les ÚLTIMES 5 cerques, sense repetir i de la més recent a la més antiga (g, f, e, d, a)', $shown === ["{$zt}ug", "{$zt}uf", "{$zt}ue", "{$zt}ud", "{$zt}ua"], implode(',', $shown));
+    check('Les cerques recents són enllaços al llistat amb la cerca (i sense s=1)', ($links[0][1] ?? '') !== '' && str_contains($links[0][1], 'q=' . $zt . 'ug') && !str_contains($links[0][1], 's=1'));
+    check('Els enllaços de cerques recents no en desen cap de nova', (function () use ($search, $jarS, $links, $pdo, $sId, $base) { $n = (int) $pdo->query("SELECT COUNT(*) FROM searches WHERE user_id = $sId")->fetchColumn(); $path = html_entity_decode($links[0][1]); $path = substr($path, strlen(parse_url($base, PHP_URL_PATH) ?? '')); req('GET', $path, [], $jarS); return (int) $pdo->query("SELECT COUNT(*) FROM searches WHERE user_id = $sId")->fetchColumn() === $n; })());
+
+    // desat des del JS: POST + CSRF
+    $nPost = (int) $pdo->query("SELECT COUNT(*) FROM searches WHERE user_id = $sId")->fetchColumn();
+    $r = req('POST', '/scores/search', ['q' => "{$zt}post"], $jarS);
+    check('POST /scores/search sense CSRF: 403 i no es desa', $r['status'] === 403 && (int) $pdo->query("SELECT COUNT(*) FROM searches WHERE user_id = $sId")->fetchColumn() === $nPost);
+    $tkS = csrf('/scores', $jarS);   // token de la sessió
+    check('El formulari de cerca porta el token CSRF de la sessió a data-csrf', $tkS !== '' && preg_match('/data-csrf="([a-f0-9]+)"/', req('GET', '/scores', [], $jarS)['body'], $mm) === 1 && $mm[1] === $tkS);
+    $r = req('POST', '/scores/search', ['csrf_token' => $tkS, 'q' => "{$zt}post"], $jarS);
+    check('POST amb CSRF: 200, es desa i la resposta és el fragment de cerques recents amb la nova al capdavant', $r['status'] === 200 && $cntS("{$zt}post") === 1 && !str_contains($r['body'], '<html') && preg_match('#<a class="chip" href="[^"]*q=' . $zt . 'post">#', $r['body']) === 1);
+    req('POST', '/scores/search', ['csrf_token' => $tkS, 'q' => "{$zt}post"], $jarS);
+    check('POST repetit amb el mateix text: no es duplica', $cntS("{$zt}post") === 1);
+    $r = req('POST', '/scores/search', ['csrf_token' => $tkS, 'q' => ''], $jarS);
+    check('POST amb text buit: 200 i no es desa res', $r['status'] === 200 && $cntS('') === 0);
+    check('POST amb CSRF invàlid: 403', req('POST', '/scores/search', ['csrf_token' => 'x', 'q' => "{$zt}mal"], $jarS)['status'] === 403 && $cntS("{$zt}mal") === 0);
+    req('POST', '/logout', ['csrf_token' => $tkS], $jarS);
+
+    // neteja d'aquesta secció (les files de searches de l'usuari cauen amb el seu compte; la resta, pel prefix zzt)
+    $pdo->exec("DELETE FROM searches WHERE query_text LIKE 'zzt%'");
+    $pdo->exec("DELETE FROM scores WHERE id IN (" . implode(',', array_merge([$sT, $sA, $sM, $sP1, $sP2, $sU1, $sU2], $sC)) . ")");
+
+    // -------------------------------------------------------------------------------------
     section('7. Tancament de sessió');
     $r = req('POST', '/logout', [], $jar);
     check('Logout sense CSRF -> 403 (la sessió continua)', $r['status'] === 403 && req('GET', '/my-scores', [], $jar)['status'] === 200);
@@ -1157,6 +1286,8 @@ try {
     foreach ($pdo->query("SELECT s.image_path FROM scores s LEFT JOIN users u ON u.id = s.user_id WHERE s.id > $scoreMaxBefore AND (s.user_id IS NULL OR u.username LIKE 'test\_%') AND s.image_path IS NOT NULL")->fetchAll() as $im) {
         if (preg_match('#^uploads/scores/[a-f0-9]{32}\.(jpg|png|webp)$#', $im['image_path'])) { @unlink($root . '/public/' . $im['image_path']); }
     }
+    // Neteja: l'historial de cerques de les proves (el text sempre comença per "zzt")
+    $pdo->exec("DELETE FROM searches WHERE query_text LIKE 'zzt%'");
     foreach (glob(sys_get_temp_dir() . '/tst_*/*') ?: [] as $tf) { @unlink($tf); }
     foreach (glob(sys_get_temp_dir() . '/tst_*', GLOB_ONLYDIR) ?: [] as $td) { @rmdir($td); }
     // Neteja: els avatars dels usuaris de prova (el fitxer no s'esborra amb la fila de la BD)
@@ -1174,6 +1305,7 @@ $logAfter = freshIsFile($errorLog) ? filesize($errorLog) : 0;
 check('Cap error/avís/avís obsolet nou a storage/logs/error.log durant els tests', $logAfter === $logBefore, $logAfter > $logBefore ? trim(substr(file_get_contents($errorLog), $logBefore, 300)) : '');
 check('Carpeta d\'imatges igual que abans dels tests (cap fitxer orfe)', array_values(array_diff(scandir($uploadsDir), ['.', '..'])) === $uploadsInitial, implode(',', array_diff(scandir($uploadsDir), ['.', '..'], $uploadsInitial)));
 check('Carpeta d\'avatars igual que abans dels tests (cap fitxer orfe)', array_values(array_diff(scandir($avatarsDir), ['.', '..'])) === $avatarsInitial, implode(',', array_diff(scandir($avatarsDir), ['.', '..'], $avatarsInitial)));
+check('Historial de cerques de prova esborrat', (int) $pdo->query("SELECT COUNT(*) c FROM searches WHERE query_text LIKE 'zzt%'")->fetch()['c'] === 0);
 check('Usuaris de prova esborrats', (int) $pdo->query("SELECT COUNT(*) c FROM users WHERE username LIKE 'test\\_%'")->fetch()['c'] === 0);
 check('Scores de demostració intactes (12) i usuaris demo (4)', (int) $pdo->query('SELECT COUNT(*) c FROM scores WHERE id <= 12')->fetch()['c'] === 12 && (int) $pdo->query("SELECT COUNT(*) c FROM users WHERE username LIKE 'demo\\_%'")->fetch()['c'] === 4);
 

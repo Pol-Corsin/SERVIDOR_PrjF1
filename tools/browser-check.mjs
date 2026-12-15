@@ -485,6 +485,38 @@ await setTheme('dark');
 ok('Cap fitxer d\'imatge orfe a uploads/ després de tot el flux', uploadsNow().join() === uploadsBefore.join(), uploadsNow().join());
 
 
+console.log('\n== 8. Cerca en directe amb fetch al llistat de scores ==');
+{
+    await go('/scores');
+    await evalJs(`window.__sense_recarrega = 1; true`);
+    const cards = () => evalJs(`document.querySelectorAll('[data-results] .score').length`);
+    const total0 = await cards();
+    await typeInto('q', 'Mid');
+    await sleep(100);
+    await typeInto('q', 'Midnight Circuit');            // segona tecla abans dels 300 ms: la primera cerca no s'ha de fer
+    await sleep(900);
+    ok('Cerca en directe: el llistat es filtra sense recarregar la pàgina', (await cards()) === 1 && (await evalJs('window.__sense_recarrega')) === 1, `targetes: ${await cards()} (abans ${total0})`);
+    ok('Cerca en directe: la URL s\'actualitza amb history.replaceState (?q=...)', (await evalJs('location.search')).includes('q=Midnight'), await evalJs('location.search'));
+    ok('Cerca en directe: el resum es copia a la regió de lectura (role=status)', (await evalJs(`document.querySelector('[data-search-status]').textContent`)).includes('Mostrant 1'));
+    ok('Cerca en directe: acabada la petició no queda aria-busy', (await evalJs(`document.querySelector('[data-results]').hasAttribute('aria-busy')`)) === false);
+    ok('Cerca en directe: els xips d\'ordre del fragment porten la cerca nova', (await evalJs(`[...document.querySelectorAll('[data-results] a.chip')].every((a) => a.href.includes('q=Midnight'))`)) === true);
+
+    await typeInto('q', 'Zzzz sense resultats');
+    await sleep(900);
+    ok('Cerca en directe sense resultats: missatge "Cap resultat" i cap targeta', (await cards()) === 0 && (await evalJs(`document.querySelector('[data-results]').textContent.includes('Cap resultat')`)) === true);
+
+    await typeInto('q', 'Midnight Circuit');
+    await sleep(900);
+    ok('Cerca en directe: tornar a escriure recupera el resultat', (await cards()) === 1);
+    // la cerca es desa quan l'usuari deixa d'escriure (~2,5 s), no a cada tecla
+    const savedNow = () => Number(execSync('"C:/xampp/mysql/bin/mysql.exe" -u root -N pt05_pol_corsin -e "SELECT COUNT(*) FROM searches WHERE query_text IN (\'Midnight Circuit\', \'Mid\', \'Zzzz sense resultats\')"').toString().trim());
+    ok('La cerca NO es desa a cada tecla (encara no han passat els segons d\'espera)', savedNow() === 0, String(savedNow()));
+    await sleep(3000);
+    ok('Quan deixa d\'escriure, la cerca es desa UNA vegada i només la final', savedNow() === 1, String(savedNow()));
+    ok('Les cerques recents s\'actualitzen sense recarregar (enllaç a la cerca desada)', (await evalJs(`[...document.querySelectorAll('[data-recent-searches] a.chip')].some((a) => a.textContent.trim() === 'Midnight Circuit')`)) === true);
+    try { execSync('"C:/xampp/mysql/bin/mysql.exe" -u root pt05_pol_corsin -e "DELETE FROM searches WHERE query_text IN (\'Midnight Circuit\', \'Mid\', \'Zzzz sense resultats\')"'); } catch (e) { /* neteja: res més a fer */ }
+}
+
 // logout i neteja del compte de prova (primer les seves scores, perque en esborrar l usuari quedarien sense propietari)
 const w3 = waitLoad(); await evalJs(`document.querySelector('form[action$="/logout"] button').click()`); await w3;
 try { execSync(`"C:/xampp/mysql/bin/mysql.exe" -u root pt05_pol_corsin -e "DELETE s FROM scores s JOIN users u ON u.id = s.user_id WHERE u.username LIKE 'test\\\\_cdp%'; DELETE FROM users WHERE username LIKE 'test\\\\_cdp%'"`); } catch (e) { console.log('  (no s\'ha pogut netejar l\'usuari de prova: ' + e.message + ')'); }
