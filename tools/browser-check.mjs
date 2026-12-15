@@ -487,7 +487,7 @@ ok('Cap fitxer d\'imatge orfe a uploads/ després de tot el flux', uploadsNow().
 
 // logout i neteja del compte de prova (primer les seves scores, perque en esborrar l usuari quedarien sense propietari)
 const w3 = waitLoad(); await evalJs(`document.querySelector('form[action$="/logout"] button').click()`); await w3;
-try { execSync(`"C:/xampp/mysql/bin/mysql.exe" -u root -e "DELETE s FROM pt05_pol_corsin.scores s JOIN pt05_pol_corsin.users u ON u.id = s.user_id WHERE u.username LIKE 'test\\\\_cdp%'; DELETE FROM pt05_pol_corsin.users WHERE username LIKE 'test\\\\_cdp%'"`); } catch (e) { console.log('  (no s\'ha pogut netejar l\'usuari de prova: ' + e.message + ')'); }
+try { execSync(`"C:/xampp/mysql/bin/mysql.exe" -u root pt05_pol_corsin -e "DELETE s FROM scores s JOIN users u ON u.id = s.user_id WHERE u.username LIKE 'test\\\\_cdp%'; DELETE FROM users WHERE username LIKE 'test\\\\_cdp%'"`); } catch (e) { console.log('  (no s\'ha pogut netejar l\'usuari de prova: ' + e.message + ')'); }
 
 ws.close(); chrome.kill();
 console.log(`\n==============================\nResultat: ${pass} correctes, ${fail} fallades`);

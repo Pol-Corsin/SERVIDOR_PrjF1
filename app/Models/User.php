@@ -6,35 +6,56 @@ class User
 {
     public static function findByUsername(string $username): ?array
     {
-        $stmt = Database::connection()->prepare('SELECT id, username, password_hash FROM users WHERE username = :u LIMIT 1');
+        $stmt = Database::connection()->prepare('SELECT id, username, password_hash, avatar FROM users WHERE username = :u LIMIT 1');
         $stmt->execute([':u' => $username]);
         $row = $stmt->fetch();
         return $row === false ? null : $row;
     }
 
-    /** Un usuari (id i username) pel seu id, o null si no existeix. */
+    /** Un usuari (id, username i avatar) pel seu id, o null si no existeix. */
     public static function findById(int $id): ?array
     {
-        $stmt = Database::connection()->prepare('SELECT id, username FROM users WHERE id = :id LIMIT 1');
+        $stmt = Database::connection()->prepare('SELECT id, username, avatar FROM users WHERE id = :id LIMIT 1');
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch();
         return $row === false ? null : $row;
     }
 
-    /** Nom d'usuari actual d'un compte, o null si el compte ja no existeix (p. ex. si s'ha reimportat la base de dades). */
-    public static function usernameById(int $id): ?string
+    /** El nom d'usuari ja està en ús? $exceptId serveix per ignorar el propi usuari (editar el perfil). */
+    public static function usernameExists(string $username, ?int $exceptId = null): bool
     {
-        $stmt = Database::connection()->prepare('SELECT username FROM users WHERE id = :id LIMIT 1');
-        $stmt->execute([':id' => $id]);
-        $name = $stmt->fetchColumn();
-        return $name === false ? null : (string) $name;
+        $stmt = Database::connection()->prepare('SELECT 1 FROM users WHERE username = :u AND id <> :id LIMIT 1');
+        $stmt->execute([':u' => $username, ':id' => $exceptId ?? 0]);
+        return $stmt->fetchColumn() !== false;
     }
 
-    public static function usernameExists(string $username): bool
+    /** Hash de la contrasenya d'un usuari (per comprovar la contrasenya actual), o null si no existeix. */
+    public static function passwordHashById(int $id): ?string
     {
-        $stmt = Database::connection()->prepare('SELECT 1 FROM users WHERE username = :u LIMIT 1');
-        $stmt->execute([':u' => $username]);
-        return $stmt->fetchColumn() !== false;
+        $stmt = Database::connection()->prepare('SELECT password_hash FROM users WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $id]);
+        $hash = $stmt->fetchColumn();
+        return $hash === false ? null : (string) $hash;
+    }
+
+    /**
+     * Actualitza el perfil: nom d'usuari i avatar (ruta o null). Si $passwordHash no és null, també la contrasenya.
+     * Retorna false si el nom ja el té un altre usuari (restricció UNIQUE).
+     */
+    public static function updateProfile(int $id, string $username, ?string $avatar, ?string $passwordHash): bool
+    {
+        try {
+            $stmt = Database::connection()->prepare(
+                'UPDATE users SET username = :u, avatar = :a, password_hash = COALESCE(:h, password_hash) WHERE id = :id'
+            );
+            $stmt->execute([':u' => $username, ':a' => $avatar, ':h' => $passwordHash, ':id' => $id]);
+            return true;
+        } catch (PDOException $e) {
+            if ($e->getCode() === '23000') { // violació d'UNIQUE
+                return false;
+            }
+            throw $e;
+        }
     }
 
     /**

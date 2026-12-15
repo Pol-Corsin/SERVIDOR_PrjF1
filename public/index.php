@@ -28,6 +28,7 @@ require ROOT_PATH . '/app/Helpers/stars.php';
 require ROOT_PATH . '/app/Helpers/upload.php';
 require ROOT_PATH . '/app/Helpers/remember.php';
 require ROOT_PATH . '/app/Helpers/recaptcha.php';
+require ROOT_PATH . '/app/Helpers/avatar.php';
 
 // Autoload senzill: busca la classe a Core, Models i Controllers
 spl_autoload_register(function (string $class): void {
@@ -68,6 +69,8 @@ try {
     $router->get('/register', 'AuthController@showRegister');
     $router->post('/register', 'AuthController@register');
     $router->post('/logout', 'AuthController@logout');
+    $router->get('/profile', 'ProfileController@edit');
+    $router->post('/profile', 'ProfileController@update');
     $router->get('/my-scores', 'ScoreController@mine');
     $router->get('/scores/{id}/edit', 'ScoreController@edit');
     $router->post('/scores/{id}/edit', 'ScoreController@update');

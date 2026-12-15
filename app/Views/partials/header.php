@@ -7,6 +7,7 @@ $isActive = fn(string $path): bool => $path === '/'
 $links = ['/' => 'Inici', '/scores' => 'Scores'];
 if (isLoggedIn()) {
     $links['/my-scores'] = 'Les meves scores';
+    $links['/profile'] = 'Perfil';
 }
 ?>
 <header class="site-header">
@@ -39,7 +40,7 @@ if (isLoggedIn()) {
                 </button>
                 <?php if (isLoggedIn()): ?>
                     <span class="who">
-                        <span class="avatar avatar--sm tone-<?= e(avatarTone(currentUsername())) ?>" aria-hidden="true"><?= e(mb_strtoupper(mb_substr(currentUsername(), 0, 1))) ?></span>
+                        <?php $avatarName = currentUsername(); $avatarPath = currentAvatar(); require ROOT_PATH . '/app/Views/partials/avatar.php'; ?>
                         <span><span class="visually-hidden">Sessió iniciada com a </span><?= e(currentUsername()) ?></span>
                     </span>
                     <form method="post" action="<?= e(url('/logout')) ?>">

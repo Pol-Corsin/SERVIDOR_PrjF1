@@ -12,8 +12,8 @@ RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phps .phar .pl .py .cgi
     php_flag engine off
 </IfModule>
 
-# 2) Només es serveixen imatges JPEG, PNG i WebP; qualsevol altre fitxer dóna 403
-<FilesMatch "^(?!.*\.(jpe?g|png|webp)$).*$">
+# 2) Només es serveixen imatges JPEG, PNG, GIF (avatars) i WebP; qualsevol altre fitxer dóna 403
+<FilesMatch "^(?!.*\.(jpe?g|png|gif|webp)$).*$">
     Require all denied
 </FilesMatch>
 

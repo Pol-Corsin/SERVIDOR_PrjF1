@@ -28,3 +28,6 @@ CLAUDE.md
 # Imatges pujades pels usuaris (no es pugen a Git; es conserva la carpeta i el .htaccess)
 public/uploads/scores/*
 !public/uploads/scores/.gitkeep
+public/uploads/avatars/*
+!public/uploads/avatars/.gitkeep
+!public/uploads/avatars/.htaccess

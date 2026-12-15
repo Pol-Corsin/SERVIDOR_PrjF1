@@ -19,6 +19,12 @@ function currentUsername(): ?string
     return isLoggedIn() ? (string) ($_SESSION['username'] ?? '') : null;
 }
 
+/** Ruta relativa de l'avatar de l'usuari de la sessió (o null si no en té). */
+function currentAvatar(): ?string
+{
+    return isLoggedIn() ? ($_SESSION['avatar'] ?? null) : null;
+}
+
 /**
  * Inicia la sessió de l'usuari un cop verificada la contrasenya.
  * session_regenerate_id(true) canvia l'ID de sessió i esborra l'antic (evita la fixació de sessió).
@@ -28,6 +34,7 @@ function loginUser(array $user): void
     session_regenerate_id(true);
     $_SESSION['user_id'] = (int) $user['id'];
     $_SESSION['username'] = (string) $user['username'];
+    $_SESSION['avatar'] = $user['avatar'] ?? null;
     $_SESSION['last_activity'] = time();
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32)); // token nou per a la sessió nova
 }
@@ -43,13 +50,14 @@ function validateSessionUser(): void
     if (!isLoggedIn()) {
         return;
     }
-    $name = User::usernameById((int) $_SESSION['user_id']);
-    if ($name === null) {
+    $user = User::findById((int) $_SESSION['user_id']);
+    if ($user === null) {
         logoutUser();
         flash('error', 'El teu compte ja no existeix (la base de dades s\'ha tornat a crear o s\'ha esborrat l\'usuari). Torna a iniciar sessió o registra\'t de nou.');
         return;
     }
-    $_SESSION['username'] = $name;
+    $_SESSION['username'] = $user['username'];
+    $_SESSION['avatar'] = $user['avatar'];
 }
 
 /** Tanca la sessió: esborra dades i cookie, i en crea una de buida per mostrar el missatge. */

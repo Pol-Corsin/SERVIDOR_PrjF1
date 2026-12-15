@@ -36,7 +36,7 @@ class Score
     private const SELECT = 's.id, s.user_id, s.beatmap_title, s.artist, s.difficulty_name, s.mapper,
         s.star_rating, s.bpm, s.cs, s.ar, s.score, s.accuracy, s.pp, s.max_combo,
         s.count_300, s.count_100, s.count_50, s.count_miss, s.rank_result, s.image_path, s.official_url, s.is_published,
-        s.created_at, s.updated_at, u.username,
+        s.created_at, s.updated_at, u.username, u.avatar,
         CASE WHEN s.user_id IS NULL THEN NULL ELSE
           (SELECT COUNT(*) + 1 FROM (SELECT user_id, SUM(pp) AS total FROM scores WHERE is_published = 1 AND user_id IS NOT NULL GROUP BY user_id) t
             WHERE t.total > (SELECT COALESCE(SUM(pp), 0) FROM scores WHERE is_published = 1 AND user_id = s.user_id)) END AS player_rank,

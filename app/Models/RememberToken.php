@@ -28,6 +28,13 @@ class RememberToken
         $stmt->execute([':h' => $tokenHash]);
     }
 
+    /** Esborra tots els tokens d'un usuari (en canviar la contrasenya: tanca els "recorda'm" d'altres dispositius). */
+    public static function deleteByUser(int $userId): void
+    {
+        $stmt = Database::connection()->prepare('DELETE FROM remember_tokens WHERE user_id = :uid');
+        $stmt->execute([':uid' => $userId]);
+    }
+
     /** Esborra tots els tokens caducats (neteja que es fa cada cop que se'n crea un de nou). */
     public static function deleteExpired(string $now): void
     {

@@ -119,6 +119,8 @@ $TINY_WEBP = base64_decode('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==');
 $errorLog = $root . '/storage/logs/error.log';
 $uploadsDir = $root . '/public/uploads/scores';
 $uploadsInitial = array_values(array_diff(scandir($uploadsDir), ['.', '..']));
+$avatarsDir = $root . '/public/uploads/avatars';
+$avatarsInitial = array_values(array_diff(scandir($avatarsDir), ['.', '..']));
 // ultima score abans dels tests: les scores amb id superior les han creat els tests i es netegen al final
 $scoreMaxBefore = (int) $pdo->query("SELECT COALESCE(MAX(id), 0) FROM scores")->fetchColumn();
 $logBefore = freshIsFile($errorLog) ? filesize($errorLog) : 0;
@@ -789,6 +791,145 @@ try {
     $pdo->prepare('DELETE FROM remember_tokens WHERE user_id = ?')->execute([$uid]);
 
     // -------------------------------------------------------------------------------------
+    section('7c. Perfil: nom d\'usuari, contrasenya i avatar');
+    $avDir = $root . '/public/uploads/avatars';
+    $avFiles = fn() => array_values(array_diff(scandir($avDir), ['.', '..', '.htaccess', '.gitkeep']));
+    $avBefore = $avFiles();
+    $pName = "test_p$suffix"; $pOther = "test_q$suffix";
+    $ins = $pdo->prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)');
+    $ins->execute([$pName, password_hash($goodPass, PASSWORD_DEFAULT)]); $pId = (int) $pdo->lastInsertId();
+    $ins->execute([$pOther, password_hash($goodPass, PASSWORD_DEFAULT)]);
+    $row = fn() => $pdo->query("SELECT username, password_hash, avatar FROM users WHERE id = $pId")->fetch();
+
+    check('/profile sense sessió redirigeix a /login', req('GET', '/profile')['status'] === 302);
+    check('POST /profile sense sessió redirigeix a /login (no desa res)', req('POST', '/profile', ['username' => 'hacker_' . $suffix])['status'] === 302);
+
+    $jarP = newJar();
+    req('POST', '/login', ['csrf_token' => csrf('/login', $jarP), 'username' => $pName, 'password' => $goodPass, 'remember' => '1'], $jarP);
+    $r = req('GET', '/profile', [], $jarP);
+    check('/profile amb sessió: formulari multipart amb CSRF i el nom d\'usuari PRECARREGAT', $r['status'] === 200 && str_contains($r['body'], 'enctype="multipart/form-data"') && str_contains($r['body'], 'name="csrf_token"') && str_contains($r['body'], 'value="' . $pName . '"'));
+    check('El formulari no repobla cap contrasenya', !str_contains($r['body'], $goodPass));
+
+    $cur = $pName;
+    $pf = function (array $data = [], ?array $file = null) use (&$cur, $jarP) {
+        $d = array_merge(['csrf_token' => csrf('/profile', $jarP), 'username' => $cur], $data);
+        if ($file) { $d['avatar'] = new CURLFile($file[0], $file[1] ?? 'image/png', $file[2] ?? basename($file[0])); }
+        return req('POST', '/profile', $d, $jarP);
+    };
+    check('POST /profile sense CSRF -> 403 i no canvia res', req('POST', '/profile', ['username' => 'hacker_' . $suffix], $jarP)['status'] === 403 && $row()['username'] === $pName);
+
+    // --- nom d'usuari
+    $r = $pf(['username' => 'a b']);
+    check('Nom d\'usuari invàlid -> 422 amb error i la BD no canvia', $r['status'] === 422 && $row()['username'] === $pName);
+    $r = $pf(['username' => $pOther]);
+    check('Nom d\'usuari ja en ús per un altre usuari -> 422 "ja està en ús"', $r['status'] === 422 && str_contains($r['body'], 'ja està en ús') && $row()['username'] === $pName);
+    $r = $pf(['username' => strtoupper($pOther)]);
+    check('Duplicat només en majúscules també es detecta', $r['status'] === 422 && $row()['username'] === $pName);
+    $r = $pf();
+    check('Desar amb el MATEIX nom d\'usuari propi és vàlid (302)', $r['status'] === 302);
+    $newName = "test_n$suffix";
+    $r = $pf(['username' => $newName]);
+    check('Canvi de nom d\'usuari correcte -> 302 a /profile', $r['status'] === 302 && str_ends_with($r['location'], '/profile') && $row()['username'] === $newName);
+    $cur = $newName;
+    $r = req('GET', '/profile', [], $jarP);
+    check('Missatge flash d\'èxit i la sessió ja mostra el nom nou a la capçalera', str_contains($r['body'], 'Perfil actualitzat correctament') && str_contains($r['body'], $newName . '</span>'));
+    check('El missatge flash només es mostra una vegada', !str_contains(req('GET', '/profile', [], $jarP)['body'], 'Perfil actualitzat correctament'));
+
+    // --- contrasenya
+    $hash0 = $row()['password_hash'];
+    $r = $pf(['password' => 'Nova!Clau2026', 'password_confirm' => 'Nova!Clau2026']);
+    check('Contrasenya nova SENSE la contrasenya actual -> 422 i no canvia', $r['status'] === 422 && $row()['password_hash'] === $hash0);
+    $r = $pf(['current_password' => 'Incorrecta2026', 'password' => 'Nova!Clau2026', 'password_confirm' => 'Nova!Clau2026']);
+    check('Contrasenya actual INCORRECTA -> 422 "no és correcta" i no canvia', $r['status'] === 422 && str_contains($r['body'], 'actual no és correcta') && $row()['password_hash'] === $hash0);
+    check('Els errors no repobleu les contrasenyes escrites', !str_contains($r['body'], 'Nova!Clau2026') && !str_contains($r['body'], 'Incorrecta2026'));
+    $r = $pf(['current_password' => $goodPass, 'password' => 'curta', 'password_confirm' => 'curta']);
+    check('Contrasenya nova feble -> 422', $r['status'] === 422 && $row()['password_hash'] === $hash0);
+    $r = $pf(['current_password' => $goodPass, 'password' => 'Nova!Clau2026', 'password_confirm' => 'Altra!Clau2026']);
+    check('Confirmació diferent -> 422', $r['status'] === 422 && $row()['password_hash'] === $hash0);
+    $r = $pf(['current_password' => 'Incorrecta2026']);
+    check('Contrasenya actual escrita però sense contrasenya nova: no canvia res (302)', $r['status'] === 302 && $row()['password_hash'] === $hash0);
+
+    // tokens "recorda'm": el d'aquest navegador i el d'un altre dispositiu
+    $pdo->prepare('INSERT INTO remember_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)')->execute([$pId, hash('sha256', 'altre-dispositiu'), date('Y-m-d H:i:s', time() + 3600)]);
+    $tokBefore = jarCookie($jarP, 'osu_remember');
+    $nTok = (int) $pdo->query("SELECT COUNT(*) FROM remember_tokens WHERE user_id = $pId")->fetchColumn();
+    check('Abans de canviar la contrasenya hi ha 2 tokens de recorda\'m (aquest navegador i un altre)', $nTok === 2, (string) $nTok);
+    $r = $pf(['current_password' => $goodPass, 'password' => 'Nova!Clau2026', 'password_confirm' => 'Nova!Clau2026']);
+    $row1 = $row();
+    check('Canvi de contrasenya correcte -> 302 i es guarda un hash nou (password_verify)', $r['status'] === 302 && $row1['password_hash'] !== $hash0 && password_verify('Nova!Clau2026', $row1['password_hash']) && !str_contains($row1['password_hash'], 'Nova!Clau2026'));
+    $left = $pdo->query("SELECT token_hash FROM remember_tokens WHERE user_id = $pId")->fetchAll(PDO::FETCH_COLUMN);
+    check('Canviar la contrasenya esborra els tokens d\'altres dispositius', !in_array(hash('sha256', 'altre-dispositiu'), $left, true));
+    $tokAfter = jarCookie($jarP, 'osu_remember');
+    check('Aquest navegador conserva un recorda\'m NOU (el token vell ja no val)', count($left) === 1 && $tokAfter !== '' && $tokAfter !== $tokBefore && $left[0] === hash('sha256', $tokAfter));
+    check('El missatge explica que s\'han tancat les sessions recordades', str_contains(req('GET', '/profile', [], $jarP)['body'], 'sessions recordades'));
+    $jarT = newJar();
+    $rT = req('POST', '/login', ['csrf_token' => csrf('/login', $jarT), 'username' => $cur, 'password' => $goodPass], $jarT);
+    check('La contrasenya antiga ja no entra (401)', $rT['status'] === 401);
+    $rT = req('POST', '/login', ['csrf_token' => csrf('/login', $jarT), 'username' => $cur, 'password' => 'Nova!Clau2026'], $jarT);
+    check('La contrasenya nova sí que entra (302)', $rT['status'] === 302);
+    $goodPassP = 'Nova!Clau2026';
+
+    // --- avatar
+    $gifFile = "$tmp/ok.gif"; file_put_contents($gifFile, base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'));
+    file_put_contents("$tmp/evil.png", file_get_contents("$tmp/ok.png") . "<?php system('id'); ?>");
+    copy("$tmp/ok.png", "$tmp/avatar.php");
+    file_put_contents("$tmp/text.png", 'això no és una imatge');
+    makePng("$tmp/big.png", 64, 36, 2500000);
+
+    $r = $pf([], ["$tmp/ok.png"]);
+    $av1 = $row()['avatar'];
+    check('Avatar PNG vàlid -> 302; a la BD només la ruta relativa amb nom generat', $r['status'] === 302 && preg_match('#^uploads/avatars/[a-f0-9]{32}\.png$#', (string) $av1) === 1, (string) $av1);
+    check('El fitxer de l\'avatar existeix a public/uploads/avatars/', $av1 !== null && freshIsFile($root . '/public/' . $av1));
+    $page = req('GET', '/profile', [], $jarP)['body'];
+    check('El perfil mostra l\'avatar actual i l\'opció d\'eliminar-lo', str_contains($page, '/' . $av1) && str_contains($page, 'name="remove_avatar"'));
+    check('La capçalera mostra l\'avatar (imatge) en lloc de la inicial', preg_match('#<img class="avatar avatar--sm avatar--img"[^>]*' . preg_quote($av1, '#') . '#', $page) === 1);
+    $http = req('GET', str_replace($base, '', '/' . $av1));
+    check('L\'avatar es serveix per HTTP (200)', $http['status'] === 200);
+    $pdo->prepare("INSERT INTO scores (user_id, beatmap_title, artist, difficulty_name, score, accuracy, max_combo, rank_result) VALUES (?, 'Avatar test', 'A', 'D', 1, 50, 1, 'B')")->execute([$pId]);
+    $sid = (int) $pdo->lastInsertId();
+    check('La targeta d\'una score del jugador mostra el seu avatar', str_contains(req('GET', "/scores/$sid")['body'], '/' . $av1));
+
+    $r = $pf([], ["$tmp/ok.webp", 'image/webp']);
+    $av2 = $row()['avatar'];
+    check('Substituir per WebP -> 302, ruta nova i l\'avatar ANTERIOR s\'esborra del disc', $r['status'] === 302 && $av2 !== $av1 && str_ends_with((string) $av2, '.webp') && freshIsFile($root . '/public/' . $av2) && !freshIsFile($root . '/public/' . $av1));
+    $r = $pf([], [$gifFile, 'image/gif']);
+    $av3 = $row()['avatar'];
+    check('GIF vàlid també s\'accepta (i el WebP anterior s\'esborra)', $r['status'] === 302 && str_ends_with((string) $av3, '.gif') && !freshIsFile($root . '/public/' . $av2));
+    check('El GIF es serveix per HTTP (200): el .htaccess dels avatars permet GIF', req('GET', '/' . $av3)['status'] === 200);
+
+    // avatars invàlids: 422, l'avatar actual no canvia i no queda cap fitxer nou
+    $filesNow = $avFiles();
+    foreach ([
+        'amb codi PHP dins d\'un .png' => ["$tmp/evil.png"],
+        'extensió .php (encara que el contingut sigui un PNG)' => ["$tmp/avatar.php", 'image/png', 'avatar.php'],
+        'text amb extensió .png (MIME real no és imatge)' => ["$tmp/text.png"],
+        'de més de 2 MB' => ["$tmp/big.png"],
+        'amb doble extensió .php.png i contingut de text' => ["$tmp/text.png", 'image/png', 'x.php.png'],
+    ] as $label => $f) {
+        $r = $pf([], $f);
+        check("Avatar $label -> 422 i no es desa", $r['status'] === 422 && $row()['avatar'] === $av3 && $avFiles() === $filesNow, "status {$r['status']}");
+    }
+    $r = $pf(['username' => 'a b'], ["$tmp/ok.png"]);
+    check('Formulari amb errors i avatar vàlid: l\'avatar NO es desa (cap fitxer orfe)', $r['status'] === 422 && $avFiles() === $filesNow);
+    $r = $pf(['username' => $pOther], ["$tmp/ok.png"]);
+    check('Nom duplicat amb avatar nou: tampoc no es desa cap fitxer', $r['status'] === 422 && $avFiles() === $filesNow && $row()['avatar'] === $av3);
+
+    file_put_contents("$avDir/tst_$suffix.php", '<?php echo "executat"; ?>');
+    $rp = req('GET', "/uploads/avatars/tst_$suffix.php");
+    check('Un .php dins de public/uploads/avatars NO s\'executa (403)', $rp['status'] === 403 && !str_contains($rp['body'], 'executat'), "status {$rp['status']}");
+    @unlink("$avDir/tst_$suffix.php");
+    check('Carpeta d\'avatars amb .htaccess que desactiva PHP', str_contains((string) @file_get_contents("$avDir/.htaccess"), 'engine off'));
+
+    $r = $pf(['remove_avatar' => '1']);
+    check('Eliminar l\'avatar -> 302, la BD queda a NULL i el fitxer s\'esborra', $r['status'] === 302 && $row()['avatar'] === null && !freshIsFile($root . '/public/' . $av3));
+    $page = req('GET', '/profile', [], $jarP)['body'];
+    check('Sense avatar es mostra la inicial per defecte (sense imatge ni fitxers externs)', preg_match('#<span class="avatar avatar--sm tone-\d"[^>]*>' . strtoupper($cur[0]) . '</span>#', $page) === 1 && !str_contains($page, 'name="remove_avatar"'));
+    check('Després de tot, cap fitxer d\'avatar nou al disc', $avFiles() === $avBefore, implode(',', $avFiles()));
+
+    req('POST', '/logout', ['csrf_token' => csrf('/profile', $jarP)], $jarP);
+    $pdo->prepare('DELETE FROM remember_tokens WHERE user_id = ?')->execute([$pId]);
+
+    // -------------------------------------------------------------------------------------
     section('8. Caducitat de sessió per inactivitat (45 min)');
     $savePath = ini_get('session.save_path') ?: 'C:/xampp/tmp';
     if (str_contains($savePath, ';')) { $savePath = substr($savePath, strrpos($savePath, ';') + 1); }
@@ -904,6 +1045,10 @@ try {
     }
     foreach (glob(sys_get_temp_dir() . '/tst_*/*') ?: [] as $tf) { @unlink($tf); }
     foreach (glob(sys_get_temp_dir() . '/tst_*', GLOB_ONLYDIR) ?: [] as $td) { @rmdir($td); }
+    // Neteja: els avatars dels usuaris de prova (el fitxer no s'esborra amb la fila de la BD)
+    foreach ($pdo->query("SELECT avatar FROM users WHERE username LIKE 'test\\_%' AND avatar IS NOT NULL")->fetchAll() as $av) {
+        if (preg_match('#^uploads/avatars/[a-f0-9]{32}\.(jpg|png|gif|webp)$#', $av['avatar'])) { @unlink($root . '/public/' . $av['avatar']); }
+    }
     // Neteja: només dades de prova (primer les scores, després els usuaris)
     $pdo->exec("DELETE s FROM scores s LEFT JOIN users u ON u.id = s.user_id WHERE s.id > $scoreMaxBefore AND (s.user_id IS NULL OR u.username LIKE 'test\\_%')");
     $pdo->prepare("DELETE FROM users WHERE username LIKE 'test\\_%'")->execute();
@@ -914,6 +1059,7 @@ section('10. Registre d\'errors de PHP');
 $logAfter = freshIsFile($errorLog) ? filesize($errorLog) : 0;
 check('Cap error/avís/avís obsolet nou a storage/logs/error.log durant els tests', $logAfter === $logBefore, $logAfter > $logBefore ? trim(substr(file_get_contents($errorLog), $logBefore, 300)) : '');
 check('Carpeta d\'imatges igual que abans dels tests (cap fitxer orfe)', array_values(array_diff(scandir($uploadsDir), ['.', '..'])) === $uploadsInitial, implode(',', array_diff(scandir($uploadsDir), ['.', '..'], $uploadsInitial)));
+check('Carpeta d\'avatars igual que abans dels tests (cap fitxer orfe)', array_values(array_diff(scandir($avatarsDir), ['.', '..'])) === $avatarsInitial, implode(',', array_diff(scandir($avatarsDir), ['.', '..'], $avatarsInitial)));
 check('Usuaris de prova esborrats', (int) $pdo->query("SELECT COUNT(*) c FROM users WHERE username LIKE 'test\\_%'")->fetch()['c'] === 0);
 check('Scores de demostració intactes (12) i usuaris demo (4)', (int) $pdo->query('SELECT COUNT(*) c FROM scores WHERE id <= 12')->fetch()['c'] === 12 && (int) $pdo->query("SELECT COUNT(*) c FROM users WHERE username LIKE 'demo\\_%'")->fetch()['c'] === 4);
 
