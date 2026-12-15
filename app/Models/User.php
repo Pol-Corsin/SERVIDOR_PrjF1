@@ -12,6 +12,15 @@ class User
         return $row === false ? null : $row;
     }
 
+    /** Un usuari (id i username) pel seu id, o null si no existeix. */
+    public static function findById(int $id): ?array
+    {
+        $stmt = Database::connection()->prepare('SELECT id, username FROM users WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
     /** Nom d'usuari actual d'un compte, o null si el compte ja no existeix (p. ex. si s'ha reimportat la base de dades). */
     public static function usernameById(int $id): ?string
     {

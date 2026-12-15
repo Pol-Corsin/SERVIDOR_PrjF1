@@ -97,6 +97,10 @@ class AuthController extends Controller
         }
 
         loginUser($user); // regenera l'ID de sessió
+        // si ha marcat "recorda'm", es crea el token (nomes el hash va a la BD)
+        if (!empty($_POST['remember'])) {
+            rememberUser((int) $user['id']);
+        }
         flash('success', 'Hola, ' . $user['username'] . '! Has iniciat sessió.');
         $this->redirect('/my-scores');
     }
@@ -106,6 +110,7 @@ class AuthController extends Controller
     public function logout(): void
     {
         $this->requireValidCsrf();
+        forgetRemember();   // esborra el token de la BD i la cookie
         logoutUser();
         flash('success', 'Has tancat la sessió.');
         $this->redirect('/');

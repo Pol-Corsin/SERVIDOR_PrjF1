@@ -70,6 +70,36 @@ function sessionId(string $jar): string
     return '';
 }
 function newJar(): string { $j = tempnam(sys_get_temp_dir(), 'jar'); return $j; }
+/** Valor d'una cookie guardada al fitxer de cookies (jar) de curl, o '' si no hi és. */
+function jarCookie(string $jar, string $name): string
+{
+    foreach (file($jar) as $line) {
+        $p = explode("\t", trim($line));
+        if (count($p) >= 7 && $p[5] === $name) { return $p[6]; }
+    }
+    return '';
+}
+/** Petició GET enviant una capçalera Cookie manual (sense jar). Retorna el mateix format que req(). */
+function reqWithCookie(string $path, string $cookie): array
+{
+    global $base;
+    $ch = curl_init($base . $path);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 20, CURLOPT_COOKIE => $cookie]);
+    $raw = curl_exec($ch);
+    $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $hsize = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+    curl_close($ch);
+    preg_match_all('/^Set-Cookie:\s*(.+)$/mi', substr($raw, 0, $hsize), $c);
+    return ['status' => $status, 'body' => substr($raw, $hsize), 'cookies' => $c[1] ?? []];
+}
+/** Valor de la cookie $name dins de les capçaleres Set-Cookie d'una resposta ('' si no n'hi ha). */
+function setCookieValue(array $cookies, string $name): string
+{
+    foreach ($cookies as $c) {
+        if (preg_match('/^' . preg_quote($name, '/') . '=([^;]*)/', $c, $m)) { return $m[1]; }
+    }
+    return '';
+}
 
 /** PNG vàlid escrit a mà (sense GD): degradat w x h. $padBytes afegeix farciment al final (per provar el límit de mida). */
 function makePng(string $path, int $w = 64, int $h = 36, int $padBytes = 0): void
@@ -655,6 +685,71 @@ try {
     curl_exec($ch);
     check('Després del logout: l\'ID de sessió antic ja no dóna accés (302)', curl_getinfo($ch, CURLINFO_RESPONSE_CODE) === 302);
     curl_close($ch);
+
+    // -------------------------------------------------------------------------------------
+    section('7b. Recorda\'m (remember me)');
+    $q = $pdo->prepare('SELECT id FROM users WHERE username = ?'); $q->execute([$user]); $uid = (int) $q->fetch()['id'];
+    $tokensOf = function () use ($pdo, $uid): array { $s = $pdo->prepare('SELECT token_hash, expires_at FROM remember_tokens WHERE user_id = ?'); $s->execute([$uid]); return $s->fetchAll(); };
+    $pdo->prepare('DELETE FROM remember_tokens WHERE user_id = ?')->execute([$uid]);
+
+    $jarR = newJar();
+    $tokR = csrf('/login', $jarR);
+    $r = req('POST', '/login', ['csrf_token' => $tokR, 'username' => $user, 'password' => $goodPass], $jarR);
+    check('Login SENSE recorda\'m: no es crea cap cookie ni token', setCookieValue($r['cookies'], 'osu_remember') === '' && count($tokensOf()) === 0);
+
+    $jarR = newJar();
+    $tokR = csrf('/login', $jarR);
+    $r = req('POST', '/login', ['csrf_token' => $tokR, 'username' => $user, 'password' => $goodPass, 'remember' => '1'], $jarR);
+    $ck = implode(' | ', array_filter($r['cookies'], fn($c) => str_starts_with($c, 'osu_remember=')));
+    $token1 = setCookieValue($r['cookies'], 'osu_remember');
+    check('Login amb recorda\'m: cookie osu_remember amb token de 64 hex', preg_match('/^[a-f0-9]{64}$/', $token1) === 1, $ck);
+    check('Cookie recorda\'m: HttpOnly i SameSite=Lax', stripos($ck, 'HttpOnly') !== false && stripos($ck, 'SameSite=Lax') !== false, $ck);
+    $rows = $tokensOf();
+    check('A la BD només hi ha el hash sha256 (el token en clar no hi és)', count($rows) === 1 && $rows[0]['token_hash'] === hash('sha256', $token1) && $rows[0]['token_hash'] !== $token1);
+    $days = (strtotime($rows[0]['expires_at']) - time()) / 86400;
+    check('El token caduca als 30 dies', $days > 29.9 && $days < 30.1, (string) $days);
+
+    // Navegador nou: sense sessió, només la cookie del recorda'm
+    $r = reqWithCookie('/my-scores', "osu_remember=$token1");
+    check('Sense sessió però amb cookie vàlida: s\'entra directament (200)', $r['status'] === 200);
+    $token2 = setCookieValue($r['cookies'], 'osu_remember');
+    $rows = $tokensOf();
+    check('El token es RENOVA en cada ús: cookie nova, i el hash vell ja no hi és', preg_match('/^[a-f0-9]{64}$/', $token2) === 1 && $token2 !== $token1 && count($rows) === 1 && $rows[0]['token_hash'] === hash('sha256', $token2));
+    check('L\'autologin crea una sessió nova (cookie OSUSCORESID)', setCookieValue($r['cookies'], 'OSUSCORESID') !== '');
+
+    $r = reqWithCookie('/my-scores', "osu_remember=$token1");
+    check('Reutilitzar el token vell (ja renovat): no entra (302) i s\'esborra la cookie sense error', $r['status'] === 302 && preg_match('/osu_remember=deleted|osu_remember=;.*(1970|Max-Age=0)|osu_remember=.*expires=.*1970/i', implode('|', $r['cookies'])) === 1, implode('|', $r['cookies']));
+    $r = reqWithCookie('/my-scores', 'osu_remember=' . str_repeat('ab', 32));
+    check('Token ben format però inexistent: 302 a /login, sense error', $r['status'] === 302);
+    $r = reqWithCookie('/', "osu_remember=" . urlencode("<script>'--"));
+    check('Cookie amb contingut estrany: pàgina normal (200) i cookie esborrada', $r['status'] === 200 && stripos(implode('|', $r['cookies']), 'osu_remember=') !== false);
+
+    // Token caducat
+    $tokenOld = bin2hex(random_bytes(32));
+    $pdo->prepare('INSERT INTO remember_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)')->execute([$uid, hash('sha256', $tokenOld), date('Y-m-d H:i:s', time() - 60)]);
+    $r = reqWithCookie('/my-scores', "osu_remember=$tokenOld");
+    $left = $pdo->prepare('SELECT COUNT(*) c FROM remember_tokens WHERE token_hash = ?'); $left->execute([hash('sha256', $tokenOld)]);
+    check('Token caducat: no entra (302), s\'esborra de la BD i no hi ha error', $r['status'] === 302 && (int) $left->fetch()['c'] === 0);
+
+    // Logout amb recorda'm: s'esborren token i cookie
+    $jarR = newJar();
+    $tokR = csrf('/login', $jarR);
+    req('POST', '/login', ['csrf_token' => $tokR, 'username' => $user, 'password' => $goodPass, 'remember' => '1'], $jarR);
+    $before = count($tokensOf());
+    $tokR = csrf('/my-scores', $jarR);
+    $r = req('POST', '/logout', ['csrf_token' => $tokR], $jarR);
+    check('Logout: el token d\'aquest navegador s\'esborra de la BD', $before >= 1 && count($tokensOf()) === $before - 1);
+    check('Logout: la cookie osu_remember s\'esborra al navegador', jarCookie($jarR, 'osu_remember') === '' && preg_match('/osu_remember=/', implode('|', $r['cookies'])) === 1);
+    check('Després del logout no hi ha entrada automàtica', req('GET', '/my-scores', [], $jarR)['status'] === 302);
+
+    // En esborrar un usuari, els seus tokens s'esborren (ON DELETE CASCADE)
+    $pdo->prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)')->execute(['test_tok_' . $suffix, 'x']);
+    $tmpId = (int) $pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO remember_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)')->execute([$tmpId, hash('sha256', 'x'), date('Y-m-d H:i:s', time() + 3600)]);
+    $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$tmpId]);
+    $cnt = $pdo->prepare('SELECT COUNT(*) c FROM remember_tokens WHERE user_id = ?'); $cnt->execute([$tmpId]);
+    check('Esborrar un usuari esborra els seus tokens de recorda\'m (cascade)', (int) $cnt->fetch()['c'] === 0);
+    $pdo->prepare('DELETE FROM remember_tokens WHERE user_id = ?')->execute([$uid]);
 
     // -------------------------------------------------------------------------------------
     section('8. Caducitat de sessió per inactivitat (45 min)');

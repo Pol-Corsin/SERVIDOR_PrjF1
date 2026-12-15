@@ -16,6 +16,13 @@
             $id = 'password'; $label = 'Contrasenya'; $type = 'password'; $required = true; $autocomplete = 'current-password';
             require ROOT_PATH . '/app/Views/partials/field.php';
             ?>
+            <div class="check">
+                <input type="checkbox" id="remember" name="remember" value="1" aria-describedby="remember-hint">
+                <div>
+                    <label for="remember">Recorda'm</label>
+                    <p class="hint" id="remember-hint">Mantindrà la sessió oberta en aquest navegador durant 30 dies.</p>
+                </div>
+            </div>
             <button class="btn btn--primary btn--block" type="submit">Inicia sessió</button>
             <p class="form-footer">Encara no tens compte? <a href="<?= e(url('/register')) ?>">Registra't</a></p>
         </form>

@@ -26,6 +26,7 @@ require ROOT_PATH . '/app/Helpers/validation.php';
 require ROOT_PATH . '/app/Helpers/ownership.php';
 require ROOT_PATH . '/app/Helpers/stars.php';
 require ROOT_PATH . '/app/Helpers/upload.php';
+require ROOT_PATH . '/app/Helpers/remember.php';
 
 // Autoload senzill: busca la classe a Core, Models i Controllers
 spl_autoload_register(function (string $class): void {
@@ -42,6 +43,7 @@ try {
     $config = require ROOT_PATH . '/config/config.php';
     Database::configure($config['db']);
     Session::start($config['session']);
+    rememberAutoLogin();     // sense sessió però amb cookie de recorda'm vàlida: inicia la sessió
     validateSessionUser();   // si el compte de la sessió ja no existeix a la BD, la sessió s'invalida
 
     // Capçaleres de seguretat bàsiques
