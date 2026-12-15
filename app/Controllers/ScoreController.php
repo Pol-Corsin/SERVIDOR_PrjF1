@@ -29,6 +29,8 @@ class ScoreController extends Controller
     {
         // Tots els valors de la URL es validen contra llistes blanques o rangs
         $sort = isset(Score::SORTS[$this->query('sort')]) ? $this->query('sort') : 'recent';
+        // direccio demanada (null si no hi és o no és vàlida: llavors es fa servir la per defecte de l'ordre)
+        $dir = isset(Score::DIRS[$this->query('dir')]) ? $this->query('dir') : null;
         $rank = in_array($this->query('rank'), Score::RANKS, true) ? $this->query('rank') : null;
         // Entero estricte: "2.5", "abc" o "6;DROP" no són vàlids (no es converteixen a 2, 0 o 6)
         $perPage = filter_var($this->query('per_page'), FILTER_VALIDATE_INT);
@@ -41,8 +43,9 @@ class ScoreController extends Controller
 
         $this->view('scores/index', [
             'title'   => 'Totes les scores',
-            'scores'  => Score::listPublished($sort, $rank, $page, $perPage),
+            'scores'  => Score::listPublished($sort, $rank, $page, $perPage, $dir),
             'sort'    => $sort,
+            'dir'     => $dir,
             'rank'    => $rank,
             'page'    => $page,
             'pages'   => $pages,

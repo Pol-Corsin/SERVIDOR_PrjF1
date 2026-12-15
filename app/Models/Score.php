@@ -14,13 +14,20 @@ class Score
     /** Màxim de scores per usuari (evita que algú ompli la base de dades). */
     public const MAX_PER_USER = 100;
 
-    /** Ordenacions permeses: clau de la URL => clàusula ORDER BY (llista blanca; mai s'insereix text de l'usuari). */
+    /**
+     * Ordenacions permeses: clau de la URL => columna de la BD i direccio per defecte
+     * (llista blanca; mai s'insereix text de l'usuari a l'SQL).
+     */
     public const SORTS = [
-        'recent' => ['label' => 'Més recents', 'sql' => 's.created_at DESC, s.id DESC'],
-        'pp' => ['label' => 'PP', 'sql' => 's.pp DESC, s.id DESC'],
-        'score' => ['label' => 'Score', 'sql' => 's.score DESC, s.id DESC'],
-        'accuracy' => ['label' => 'Precisió', 'sql' => 's.accuracy DESC, s.id DESC'],
+        'recent' => ['label' => 'Data', 'column' => 's.created_at', 'dir' => 'desc'],
+        'title' => ['label' => 'Títol', 'column' => 's.beatmap_title', 'dir' => 'asc'],
+        'pp' => ['label' => 'PP', 'column' => 's.pp', 'dir' => 'desc'],
+        'score' => ['label' => 'Score', 'column' => 's.score', 'dir' => 'desc'],
+        'accuracy' => ['label' => 'Precisió', 'column' => 's.accuracy', 'dir' => 'desc'],
     ];
+
+    /** Direccions permeses: valor de la URL => text de l'etiqueta (llista blanca). */
+    public const DIRS = ['asc' => 'Ascendent', 'desc' => 'Descendent'];
 
     /**
      * Columnes de les consultes de lectura. `player_rank` és la posició del jugador segons
@@ -56,11 +63,21 @@ class Score
         return (int) $stmt->fetchColumn();
     }
 
+    /** Direccio efectiva: la demanada si es valida; si no, la per defecte de l'ordenacio. */
+    public static function effectiveDir(string $sort, ?string $dir): string
+    {
+        $opt = self::SORTS[$sort] ?? self::SORTS['recent'];
+        return isset(self::DIRS[$dir]) ? $dir : $opt['dir'];
+    }
+
     /** Una pàgina de scores publicades, amb ordenació i filtre de rang (valors desconeguts s'ignoren). */
-    public static function listPublished(string $sort = 'recent', ?string $rank = null, int $page = 1, int $perPage = self::DEFAULT_PER_PAGE): array
+    public static function listPublished(string $sort = 'recent', ?string $rank = null, int $page = 1, int $perPage = self::DEFAULT_PER_PAGE, ?string $dir = null): array
     {
         $perPage = in_array($perPage, self::PAGE_SIZES, true) ? $perPage : self::DEFAULT_PER_PAGE;
-        $orderBy = (self::SORTS[$sort] ?? self::SORTS['recent'])['sql'];
+        // columna i direccio surten de les llistes blanques, mai directament de la URL
+        $column = (self::SORTS[$sort] ?? self::SORTS['recent'])['column'];
+        $direction = strtoupper(self::effectiveDir($sort, $dir));
+        $orderBy = $column . ' ' . $direction . ', s.id ' . $direction;
         [$where, $params] = self::rankFilter($rank);
         $sql = 'SELECT ' . self::SELECT . self::FROM . 'WHERE s.is_published = 1' . $where
             . ' ORDER BY ' . $orderBy . ' LIMIT :limit OFFSET :offset';

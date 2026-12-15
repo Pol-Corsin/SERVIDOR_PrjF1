@@ -132,6 +132,19 @@ try {
     preg_match('/score__title"><a[^>]*>([^<]+)/', $pp, $m);
     $topPp = $pdo->query('SELECT beatmap_title FROM scores WHERE is_published = 1 ORDER BY pp DESC, id DESC LIMIT 1')->fetch()['beatmap_title'];
     check('Ordenat per PP: el primer és el de més PP segons la BD (' . $topPp . ')', html_entity_decode($m[1] ?? '', ENT_QUOTES) === $topPp, $m[1] ?? '-');
+    // Ordenació per títol i data, ASC/DESC (llista blanca de columnes i direccions)
+    $firstTitle = fn(string $url) => (preg_match('/score__title"><a[^>]*>([^<]+)/', req('GET', $url)['body'], $mm) ? html_entity_decode($mm[1], ENT_QUOTES) : '-');
+    $dbFirst = fn(string $order) => $pdo->query("SELECT beatmap_title FROM scores WHERE is_published = 1 ORDER BY $order LIMIT 1")->fetch()['beatmap_title'];
+    check('Ordre per títol (sort=title): per defecte A-Z, el primer és el que diu la BD', $firstTitle('/scores?sort=title') === $dbFirst('beatmap_title ASC, id ASC'));
+    check('Ordre per títol descendent (sort=title&dir=desc)', $firstTitle('/scores?sort=title&dir=desc') === $dbFirst('beatmap_title DESC, id DESC'));
+    check('Ordre per data: per defecte el més recent primer', $firstTitle('/scores') === $dbFirst('created_at DESC, id DESC'));
+    check('Ordre per data ascendent (dir=asc): el més antic primer', $firstTitle('/scores?dir=asc') === $dbFirst('created_at ASC, id ASC'));
+    $r = req('GET', '/scores?sort=title&dir=' . urlencode('asc; DROP TABLE scores;--'));
+    check('Direcció invàlida o amb injecció SQL s\'ignora (200, ordre per defecte, taula intacta)', $r['status'] === 200 && $firstTitle('/scores?sort=title&dir=zzz') === $dbFirst('beatmap_title ASC, id ASC') && (int) $pdo->query('SELECT COUNT(*) c FROM scores WHERE id <= 12')->fetch()['c'] === 12);
+    check('Paràmetres d\'ordre en forma d\'array s\'ignoren (200)', req('GET', '/scores?sort[]=title&dir[]=desc')['status'] === 200);
+    $b = req('GET', '/scores?sort=title&dir=desc&per_page=2')['body'];
+    check('Els enllaços de pàgina conserven sort i dir (sort=title&dir=desc&per_page=2&page=2)', preg_match('#href="[^"]*sort=title&amp;dir=desc&amp;per_page=2&amp;page=2"#', $b) === 1);
+    check('Els xips de direcció tenen etiqueta accessible i marquen l\'actual amb aria-current', str_contains($b, 'id="lbl-direccio"') && preg_match('#aria-current="true">Descendent</a>#', $b) === 1);
     check('Paginació: nav amb aria-label i aria-current="page"', str_contains($pp, 'aria-label="Paginació"') && str_contains($pp, 'aria-current="page"'));
     $r = req('GET', '/scores?rank=SS&page=2');
     check('Estat buit no es dispara amb filtre SS (pàgina corregida)', $r['status'] === 200 && $count($r['body']) === min(6, $pubRank('SS')));
