@@ -58,7 +58,7 @@ class ScoreController extends Controller
     {
         $score = Score::findPublished($id);
         // Una score no publicada només la pot veure el seu propietari
-        if ($score === null && isLoggedIn() && userOwnsScore($id, currentUserId())) {
+        if ($score === null && isLoggedIn() && canManageScore($id, currentUserId())) {
             $score = Score::findById($id);
         }
         if ($score === null) {
@@ -68,8 +68,8 @@ class ScoreController extends Controller
         $this->view('scores/show', [
             'title'   => $score['beatmap_title'],
             'score'   => $score,
-            // una score sense propietari (user_id NULL) no es de cap usuari
-            'isOwner' => isLoggedIn() && $score['user_id'] !== null && (int) $score['user_id'] === currentUserId(),
+            // el propietari i l'admin poden gestionar-la; una score sense propietari (user_id NULL) no es de cap usuari
+            'canManage' => isLoggedIn() && (($score['user_id'] !== null && (int) $score['user_id'] === currentUserId()) || isAdmin()),
         ]);
     }
 
@@ -188,8 +188,8 @@ class ScoreController extends Controller
 
                 if (!$errors) {
                     $clean['image_path'] = $newPath;
-                    // L'usuari propietari surt de la SESSIÓ, mai del formulari
-                    Score::update($id, currentUserId(), $clean);
+                    // L'usuari propietari surt de la SESSIÓ, mai del formulari (null = admin, sense condició d'usuari)
+                    Score::update($id, scoreOwnerScope(), $clean);
                     if ($oldPath !== null && $oldPath !== $newPath) {
                         deleteScoreImage($oldPath);                 // només DESPRÉS de desar bé
                     }
@@ -227,8 +227,8 @@ class ScoreController extends Controller
         $this->requireValidCsrf();
 
         try {
-            // La consulta repeteix `AND user_id = :uid`: segona barrera de seguretat
-            $deleted = Score::delete($id, currentUserId());
+            // La consulta repeteix `AND user_id = :uid` (menys per a l'admin): segona barrera de seguretat
+            $deleted = Score::delete($id, scoreOwnerScope());
             if ($deleted > 0) {
                 deleteScoreImage($score['image_path']);   // només si la fila s'ha esborrat de debò
             }
@@ -237,7 +237,7 @@ class ScoreController extends Controller
             error_log('Eliminar score ' . $id . ': ' . $e->getMessage());
             flash('error', self::DB_ERROR);
         }
-        $this->redirect('/my-scores');
+        $this->redirect(isAdmin() ? '/scores' : '/my-scores');
     }
 
     // ------------------------------------------------------------------ Ajudes
@@ -266,7 +266,7 @@ class ScoreController extends Controller
     }
 
     /**
-     * Carrega una score i comprova al servidor que pertany a l'usuari de la sessió.
+     * Carrega una score i comprova al servidor que l'usuari de la sessió la pot gestionar (és seva o és admin).
      * - Sense sessió -> redirigeix a login.
      * - No existeix -> 404.
      * - És d'un altre usuari -> 403 (canviar l'id a la URL no serveix de res).
@@ -279,7 +279,7 @@ class ScoreController extends Controller
             $this->abort(404);
             exit;
         }
-        if (!userOwnsScore($id, currentUserId())) {
+        if (!canManageScore($id, currentUserId())) {
             $this->abort(403, 'Només pots gestionar les teves pròpies scores.');
             exit;
         }

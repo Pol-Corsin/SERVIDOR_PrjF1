@@ -14,7 +14,7 @@
     require ROOT_PATH . '/app/Views/partials/alert.php';
     ?>
 
-    <?php $cardHeading = 'h2'; require ROOT_PATH . '/app/Views/partials/score-card.php'; ?>
+    <?php $cardHeading = 'h2'; $cardShowActions = false; require ROOT_PATH . '/app/Views/partials/score-card.php'; ?>
 
     <form method="post" action="<?= e(url('/scores/' . (int) $score['id'] . '/delete')) ?>" class="form-actions">
         <?= csrfField() ?>

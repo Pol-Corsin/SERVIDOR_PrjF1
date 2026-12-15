@@ -6,19 +6,41 @@ class User
 {
     public static function findByUsername(string $username): ?array
     {
-        $stmt = Database::connection()->prepare('SELECT id, username, password_hash, avatar FROM users WHERE username = :u LIMIT 1');
+        $stmt = Database::connection()->prepare('SELECT id, username, password_hash, avatar, role FROM users WHERE username = :u LIMIT 1');
         $stmt->execute([':u' => $username]);
         $row = $stmt->fetch();
         return $row === false ? null : $row;
     }
 
-    /** Un usuari (id, username i avatar) pel seu id, o null si no existeix. */
+    /** Un usuari (id, username, avatar, rol i data d'alta) pel seu id, o null si no existeix. */
     public static function findById(int $id): ?array
     {
-        $stmt = Database::connection()->prepare('SELECT id, username, avatar FROM users WHERE id = :id LIMIT 1');
+        $stmt = Database::connection()->prepare('SELECT id, username, avatar, role, created_at FROM users WHERE id = :id LIMIT 1');
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch();
         return $row === false ? null : $row;
+    }
+
+    /** Tots els usuaris amb el nombre de scores que tenen (per al panell d'administració). */
+    public static function listWithScoreCount(): array
+    {
+        $sql = 'SELECT u.id, u.username, u.avatar, u.role, u.created_at, COUNT(s.id) AS score_count
+                FROM users u LEFT JOIN scores s ON s.user_id = u.id
+                GROUP BY u.id, u.username, u.avatar, u.role, u.created_at
+                ORDER BY u.created_at, u.id';
+        return Database::connection()->query($sql)->fetchAll();
+    }
+
+    /**
+     * Esborra un usuari. La condició `role <> 'admin'` és una segona barrera: mai s'esborra un administrador.
+     * Les seves scores es queden amb user_id NULL (ON DELETE SET NULL) i els seus tokens s'esborren (CASCADE).
+     * Retorna les files esborrades.
+     */
+    public static function delete(int $id): int
+    {
+        $stmt = Database::connection()->prepare("DELETE FROM users WHERE id = :id AND role <> 'admin'");
+        $stmt->execute([':id' => $id]);
+        return $stmt->rowCount();
     }
 
     /** El nom d'usuari ja està en ús? $exceptId serveix per ignorar el propi usuari (editar el perfil). */

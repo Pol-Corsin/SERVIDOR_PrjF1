@@ -6,7 +6,7 @@
  *   Fila de dades  : [ cops 300/100/50/miss + PP + combo ]                      [ jugador: avatar, nom, #rang, PP, data ]
  *   Fila d'accions : [ Official score ]                                         [ Edita  Elimina ]   (només si n'hi ha)
  *
- * Entrada: $score (fila de la BD). Opcionals: $cardFeatured (bool), $cardShowActions (bool: només per al propietari), $cardHeading.
+ * Entrada: $score (fila de la BD). Opcionals: $cardFeatured (bool), $cardShowActions (bool: propietari i admin), $cardHeading.
  * Tota dada es mostra escapada amb e(). El rang es mostra amb LLETRA (no només color).
  * El títol és un enllaç; el seu ::after cobreix la targeta perquè tota sigui clicable.
  *
@@ -19,7 +19,8 @@ $cardRank = $score['rank_result'];
 // si l'usuari s'ha eliminat (username NULL) no hi ha jugador: es mostra "usuari eliminat"
 $cardPlayer = $score['username'] ?? null;
 $cardFeatured = $cardFeatured ?? false;
-$cardShowActions = $cardShowActions ?? false;
+// botons Edita/Elimina: si la pàgina no ho decideix, només es mostren a l'admin (que pot gestionar totes les scores)
+$cardShowActions = $cardShowActions ?? isAdmin();
 $cardHeading = $cardHeading ?? 'h2';   // nivell d'encapçalament segons la pàgina (sense saltar nivells)
 $cardImage = scoreImageUrl($score['image_path'] ?? null);
 $cardOfficial = isOfficialScoreUrl($score['official_url'] ?? null) ? $score['official_url'] : null;

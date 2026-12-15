@@ -332,3 +332,11 @@ legend { padding: 0; margin-bottom: var(--s3); font-size: 1.25rem; font-weight: 
     .pager ul { gap: var(--s1); }
     .pager a, .pager span.pager__gap { min-width: 2.5rem; padding: 0 .5rem; font-size: .9375rem; }
 }
+
+/* Taula d'usuaris del panell d'administració */
+.table-wrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; background: var(--card); border: 2px solid var(--line-soft); border-radius: var(--r-card); }
+.table th, .table td { padding: var(--s3) var(--s4); text-align: left; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+.table thead th { font-weight: 900; border-bottom: 2px solid var(--line); }
+.table tbody tr:last-child th, .table tbody tr:last-child td { border-bottom: 0; }
+.table tbody th { font-weight: 800; }

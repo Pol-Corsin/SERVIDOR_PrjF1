@@ -147,18 +147,19 @@ class Score
     /**
      * Actualitza una score. La clàusula `user_id = :uid` és una SEGONA barrera de seguretat:
      * encara que el controlador fallés, mai es modificaria la score d'un altre usuari.
+     * $userId = null NOMÉS el passa el controlador quan l'usuari de la sessió és admin: llavors no hi ha aquesta condició.
      * No es poden canviar id, user_id ni created_at. Retorna les files afectades.
      */
-    public static function update(int $id, int $userId, array $d): int
+    public static function update(int $id, ?int $userId, array $d): int
     {
         $sql = 'UPDATE scores SET beatmap_title = :beatmap_title, artist = :artist, difficulty_name = :difficulty_name,
                     mapper = :mapper, star_rating = :star_rating, bpm = :bpm, cs = :cs, ar = :ar,
                     score = :score, accuracy = :accuracy, pp = :pp, max_combo = :max_combo,
                     count_300 = :count_300, count_100 = :count_100, count_50 = :count_50, count_miss = :count_miss,
                     rank_result = :rank_result, image_path = :image_path, official_url = :official_url, is_published = :is_published
-                WHERE id = :id AND user_id = :uid';
+                WHERE id = :id' . ($userId === null ? '' : ' AND user_id = :uid');
         $stmt = Database::connection()->prepare($sql);
-        $stmt->execute([
+        $params = [
             ':beatmap_title' => $d['beatmap_title'],
             ':artist' => $d['artist'],
             ':difficulty_name' => $d['difficulty_name'],
@@ -180,8 +181,11 @@ class Score
             ':official_url' => $d['official_url'],
             ':is_published' => $d['is_published'],
             ':id' => $id,
-            ':uid' => $userId,
-        ]);
+        ];
+        if ($userId !== null) {
+            $params[':uid'] = $userId;
+        }
+        $stmt->execute($params);
         return $stmt->rowCount();
     }
 
@@ -233,12 +237,18 @@ class Score
 
     /**
      * Elimina una score. Igual que update(): la condició `user_id = :uid` impedeix esborrar
-     * la score d'un altre usuari encara que el controlador fallés. Retorna les files esborrades.
+     * la score d'un altre usuari encara que el controlador fallés. $userId = null només per a l'admin.
+     * Retorna les files esborrades.
      */
-    public static function delete(int $id, int $userId): int
+    public static function delete(int $id, ?int $userId): int
     {
-        $stmt = Database::connection()->prepare('DELETE FROM scores WHERE id = :id AND user_id = :uid');
-        $stmt->execute([':id' => $id, ':uid' => $userId]);
+        if ($userId === null) {
+            $stmt = Database::connection()->prepare('DELETE FROM scores WHERE id = :id');
+            $stmt->execute([':id' => $id]);
+        } else {
+            $stmt = Database::connection()->prepare('DELETE FROM scores WHERE id = :id AND user_id = :uid');
+            $stmt->execute([':id' => $id, ':uid' => $userId]);
+        }
         return $stmt->rowCount();
     }
 }

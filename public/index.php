@@ -69,6 +69,9 @@ try {
     $router->get('/register', 'AuthController@showRegister');
     $router->post('/register', 'AuthController@register');
     $router->post('/logout', 'AuthController@logout');
+    $router->get('/admin/users', 'AdminController@users');
+    $router->get('/admin/users/{id}/delete', 'AdminController@confirmDelete');
+    $router->post('/admin/users/{id}/delete', 'AdminController@destroy');
     $router->get('/profile', 'ProfileController@edit');
     $router->post('/profile', 'ProfileController@update');
     $router->get('/my-scores', 'ScoreController@mine');

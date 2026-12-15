@@ -8,6 +8,9 @@ $links = ['/' => 'Inici', '/scores' => 'Scores'];
 if (isLoggedIn()) {
     $links['/my-scores'] = 'Les meves scores';
     $links['/profile'] = 'Perfil';
+    if (isAdmin()) {
+        $links['/admin/users'] = 'Admin';
+    }
 }
 ?>
 <header class="site-header">

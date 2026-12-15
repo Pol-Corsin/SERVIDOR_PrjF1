@@ -8,7 +8,7 @@
     </nav>
 
     <h1 class="visually-hidden">Score de <?= e($score['username'] ?? 'usuari eliminat') ?> a <?= e($score['beatmap_title']) ?></h1>
-    <?php $cardShowActions = $isOwner; require ROOT_PATH . '/app/Views/partials/score-card.php'; ?>
+    <?php $cardShowActions = $canManage; require ROOT_PATH . '/app/Views/partials/score-card.php'; ?>
 
     <div class="detail-extra">
         <section class="panel" aria-labelledby="h-detalls">

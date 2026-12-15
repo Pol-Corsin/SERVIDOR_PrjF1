@@ -930,6 +930,120 @@ try {
     $pdo->prepare('DELETE FROM remember_tokens WHERE user_id = ?')->execute([$pId]);
 
     // -------------------------------------------------------------------------------------
+    section('7d. Panell d\'administració i gestió de scores ajenes');
+    $aName = "test_adm1$suffix"; $a2Name = "test_adm2$suffix"; $uName = "test_usr$suffix"; $vName = "test_vic$suffix";
+    $insU = $pdo->prepare('INSERT INTO users (username, password_hash, role, avatar) VALUES (?, ?, ?, ?)');
+    $mkAvatar = function () use ($tmp, $root): string { $n = 'uploads/avatars/' . bin2hex(random_bytes(16)) . '.png'; copy("$tmp/ok.png", $root . '/public/' . $n); return $n; };
+    $mkImg = function () use ($tmp, $root): string { $n = 'uploads/scores/' . bin2hex(random_bytes(16)) . '.png'; copy("$tmp/ok.png", $root . '/public/' . $n); return $n; };
+    $insU->execute([$aName, password_hash($goodPass, PASSWORD_DEFAULT), 'admin', null]); $aId = (int) $pdo->lastInsertId();
+    $insU->execute([$a2Name, password_hash($goodPass, PASSWORD_DEFAULT), 'admin', null]); $a2Id = (int) $pdo->lastInsertId();
+    $insU->execute([$uName, password_hash($goodPass, PASSWORD_DEFAULT), 'user', null]); $uId = (int) $pdo->lastInsertId();
+    $vAvatar = $mkAvatar();
+    $insU->execute([$vName, password_hash($goodPass, PASSWORD_DEFAULT), 'user', $vAvatar]); $vId = (int) $pdo->lastInsertId();
+    $insS = $pdo->prepare("INSERT INTO scores (user_id, beatmap_title, artist, difficulty_name, score, accuracy, max_combo, rank_result, image_path, is_published) VALUES (?, ?, 'A', 'D', 1, 50, 1, 'B', ?, ?)");
+    $newScoreId = function (?int $uid, string $title, ?string $img = null, int $pub = 1) use ($insS, $pdo): int { $insS->execute([$uid, $title, $img, $pub]); return (int) $pdo->lastInsertId(); };
+    $vImg = $mkImg(); $oImg = $mkImg(); $uImg = $mkImg();
+    $sV1 = $newScoreId($vId, 'Admin test V1', $vImg);
+    $sV2 = $newScoreId($vId, 'Admin test V2 no publicada', null, 0);
+    $sU = $newScoreId($uId, 'Admin test U', $uImg);
+    $sO = $newScoreId(null, 'Admin test orfe', $oImg);
+    $pdo->prepare('INSERT INTO remember_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)')->execute([$vId, hash('sha256', 'victima-' . $suffix), date('Y-m-d H:i:s', time() + 3600)]);
+    $loginAs = function (string $name) use ($goodPass): string { $j = newJar(); req('POST', '/login', ['csrf_token' => csrf('/login', $j), 'username' => $name, 'password' => $goodPass], $j); return $j; };
+    $jarA = $loginAs($aName); $jarU = $loginAs($uName);
+    $exists = fn(string $table, int $id) => (int) $pdo->query("SELECT COUNT(*) FROM $table WHERE id = $id")->fetchColumn() === 1;
+    $scoreRow = fn(int $id) => $pdo->query("SELECT * FROM scores WHERE id = $id")->fetch();
+    $tokOf = fn(string $j) => csrf('/my-scores', $j);
+
+    // --- accés al panell
+    check('/admin/users sense sessió: redirigeix a /login', req('GET', '/admin/users')['status'] === 302);
+    check('Usuari normal a /admin/users: 403', req('GET', '/admin/users', [], $jarU)['status'] === 403);
+    check('Usuari normal a la confirmació d\'eliminar usuari: 403', req('GET', "/admin/users/$vId/delete", [], $jarU)['status'] === 403);
+    $r = req('POST', "/admin/users/$vId/delete", ['csrf_token' => $tokOf($jarU)], $jarU);
+    check('Usuari normal fa POST d\'eliminar usuari amb CSRF vàlid: 403 i l\'usuari continua existint', $r['status'] === 403 && $exists('users', $vId));
+    $pbody = req('GET', '/my-scores', [], $jarU)['body'];
+    check('Usuari normal: no veu l\'enllaç "Admin" al menú', !str_contains($pbody, '/admin/users'));
+    req('POST', '/profile', ['csrf_token' => $tokOf($jarU), 'username' => $uName, 'role' => 'admin'], $jarU);
+    check('Un usuari normal no es pot fer admin enviant role=admin al perfil', req('GET', '/admin/users', [], $jarU)['status'] === 403 && $pdo->query("SELECT role FROM users WHERE id = $uId")->fetchColumn() === 'user');
+
+    // --- llistat per a l'admin
+    $r = req('GET', '/admin/users', [], $jarA);
+    $b = $r['body'];
+    check('Admin: llistat d\'usuaris (200) amb enllaç "Admin" al menú', $r['status'] === 200 && str_contains($b, '/admin/users"'));
+    check('El llistat mostra nom, rol, data d\'alta i nombre de scores', str_contains($b, $vName) && str_contains($b, 'Administrador') && str_contains($b, 'Usuari') && preg_match('#<td><time datetime="\d{4}-\d{2}-\d{2}">\d{2}/\d{2}/\d{4}</time></td>\s*<td>\d+</td>#', $b) === 1);
+    check('El llistat mostra l\'avatar de la víctima', str_contains($b, '/' . $vAvatar));
+    check('Botó d\'eliminar per a usuaris normals, però NO per a si mateix ni per a un altre admin', str_contains($b, "/admin/users/$vId/delete") && !str_contains($b, "/admin/users/$aId/delete") && !str_contains($b, "/admin/users/$a2Id/delete"));
+    check('La pàgina de confirmació d\'un usuari normal funciona (200)', req('GET', "/admin/users/$vId/delete", [], $jarA)['status'] === 200);
+    check('Confirmació d\'eliminar-se a si mateix: 403', req('GET', "/admin/users/$aId/delete", [], $jarA)['status'] === 403);
+    check('Confirmació d\'eliminar un altre admin: 403', req('GET', "/admin/users/$a2Id/delete", [], $jarA)['status'] === 403);
+    check('Usuari inexistent: 404', req('GET', '/admin/users/99999999/delete', [], $jarA)['status'] === 404);
+
+    // --- eliminar: CSRF, a si mateix, un altre admin
+    $r = req('POST', "/admin/users/$vId/delete", [], $jarA);
+    check('Eliminar usuari sense CSRF: 403 i continua existint', $r['status'] === 403 && $exists('users', $vId));
+    $r = req('POST', "/admin/users/$vId/delete", ['csrf_token' => str_repeat('a', 64)], $jarA);
+    check('Eliminar usuari amb CSRF invàlid: 403 i continua existint', $r['status'] === 403 && $exists('users', $vId));
+    $r = req('POST', "/admin/users/$aId/delete", ['csrf_token' => $tokOf($jarA)], $jarA);
+    check('L\'admin NO es pot eliminar a si mateix (403, continua existint i amb sessió)', $r['status'] === 403 && $exists('users', $aId) && req('GET', '/admin/users', [], $jarA)['status'] === 200);
+    $r = req('POST', "/admin/users/$a2Id/delete", ['csrf_token' => $tokOf($jarA)], $jarA);
+    check('L\'admin NO pot eliminar un altre admin (403)', $r['status'] === 403 && $exists('users', $a2Id));
+    check('Els dos admins continuen existint amb el seu rol', (int) $pdo->query("SELECT COUNT(*) FROM users WHERE id = $a2Id AND role = 'admin'")->fetchColumn() === 1);
+
+    // --- gestió de scores ajenes: usuari normal (ha de seguir fallant)
+    $tokU = $tokOf($jarU);
+    $before = $scoreRow($sV1);
+    $dataU = $fields(['beatmap_title' => 'Hackejada']) + ['csrf_token' => $tokU];
+    check('Usuari normal: GET edit d\'una score aliena -> 403', req('GET', "/scores/$sV1/edit", [], $jarU)['status'] === 403);
+    check('Usuari normal: POST edit d\'una score aliena -> 403 i no canvia', req('POST', "/scores/$sV1/edit", $dataU, $jarU)['status'] === 403 && $scoreRow($sV1)['beatmap_title'] === $before['beatmap_title']);
+    check('Usuari normal: GET confirmació d\'eliminar score aliena -> 403', req('GET', "/scores/$sV1/delete", [], $jarU)['status'] === 403);
+    check('Usuari normal: POST eliminar score aliena -> 403 i continua existint', req('POST', "/scores/$sV1/delete", ['csrf_token' => $tokU], $jarU)['status'] === 403 && $exists('scores', $sV1));
+    check('Usuari normal: edit i eliminar d\'una score SENSE propietari -> 403', req('POST', "/scores/$sO/edit", $dataU, $jarU)['status'] === 403 && req('POST', "/scores/$sO/delete", ['csrf_token' => $tokU], $jarU)['status'] === 403 && $exists('scores', $sO) && $scoreRow($sO)['beatmap_title'] === 'Admin test orfe');
+    $bl = req('GET', '/scores?per_page=10', [], $jarU)['body'];
+    check('Usuari normal: el llistat no mostra botons d\'editar/eliminar de scores alienes', !str_contains($bl, "/scores/$sV1/edit") && !str_contains($bl, "/scores/$sO/delete"));
+    check('Usuari normal: no veu les scores no publicades d\'un altre (404)', req('GET', "/scores/$sV2", [], $jarU)['status'] === 404);
+    check('Usuari normal encara pot editar la seva pròpia score (302)', req('POST', "/scores/$sU/edit", $fields(['beatmap_title' => 'Admin test U editada']) + ['csrf_token' => $tokU], $jarU)['status'] === 302 && $scoreRow($sU)['beatmap_title'] === 'Admin test U editada');
+
+    // --- gestió de scores ajenes: admin
+    $tokA = $tokOf($jarA);
+    $bl = req('GET', '/scores?per_page=10', [], $jarA)['body'];
+    check('Admin: el llistat mostra Edita/Elimina a scores alienes i sense propietari', str_contains($bl, "/scores/$sV1/edit") && str_contains($bl, "/scores/$sO/delete"));
+    check('Admin: veu el detall d\'una score no publicada d\'un altre (200) amb botons', ($rs = req('GET', "/scores/$sV2", [], $jarA))['status'] === 200 && str_contains($rs['body'], "/scores/$sV2/edit"));
+    check('Admin: GET edit d\'una score aliena (200)', req('GET', "/scores/$sV1/edit", [], $jarA)['status'] === 200);
+    $r = req('POST', "/scores/$sV1/edit", $fields(['beatmap_title' => 'Editada per admin']) + ['csrf_token' => $tokA], $jarA);
+    check('Admin edita una score aliena: 302, títol canviat i el propietari NO canvia', $r['status'] === 302 && $scoreRow($sV1)['beatmap_title'] === 'Editada per admin' && (int) $scoreRow($sV1)['user_id'] === $vId);
+    check('Admin: edició amb CSRF invàlid -> 403 i no canvia', req('POST', "/scores/$sV1/edit", $fields(['beatmap_title' => 'Sense token']) + ['csrf_token' => 'x'], $jarA)['status'] === 403 && $scoreRow($sV1)['beatmap_title'] === 'Editada per admin');
+    $r = req('POST', "/scores/$sO/edit", $fields(['beatmap_title' => 'Orfe editada']) + ['csrf_token' => $tokA], $jarA);
+    check('Admin edita una score SENSE propietari: 302 i continua sense propietari', $r['status'] === 302 && $scoreRow($sO)['beatmap_title'] === 'Orfe editada' && $scoreRow($sO)['user_id'] === null);
+    check('Admin: l\'eliminació d\'una score aliena exigeix CSRF (403 sense i continua existint)', req('POST', "/scores/$sU/delete", [], $jarA)['status'] === 403 && $exists('scores', $sU));
+
+    // --- eliminar un usuari: scores sense propietari, només s'esborra el seu avatar
+    $nScoresV = (int) $pdo->query("SELECT COUNT(*) FROM scores WHERE user_id = $vId")->fetchColumn();
+    $r = req('POST', "/admin/users/$vId/delete", ['csrf_token' => $tokA], $jarA);
+    check('Admin elimina un usuari: 302 a /admin/users i l\'usuari ja no existeix', $r['status'] === 302 && str_ends_with($r['location'], '/admin/users') && !$exists('users', $vId));
+    check('Se n\'esborra l\'avatar del disc', !freshIsFile($root . '/public/' . $vAvatar));
+    check('Les seves scores NO s\'esborren: queden amb user_id NULL', $nScoresV === 2 && (int) $pdo->query("SELECT COUNT(*) FROM scores WHERE id IN ($sV1, $sV2) AND user_id IS NULL")->fetchColumn() === 2);
+    check('Les imatges de les seves scores es queden al disc', freshIsFile($root . '/public/' . $vImg));
+    check('Els seus tokens de recorda\'m s\'han esborrat (CASCADE)', (int) $pdo->query("SELECT COUNT(*) FROM remember_tokens WHERE user_id = $vId")->fetchColumn() === 0);
+    check('El missatge flash explica quantes scores queden sense propietari', str_contains(req('GET', '/admin/users', [], $jarA)['body'], 'es queden sense propietari'));
+    check('El detall d\'una score orfe mostra "usuari eliminat"', str_contains(req('GET', "/scores/$sV1", [], $jarA)['body'], 'usuari eliminat'));
+    check('Eliminar un usuari que ja no existeix: 404', req('GET', "/admin/users/$vId/delete", [], $jarA)['status'] === 404);
+
+    // --- l'admin elimina scores (amb propietari i sense), amb la seva imatge
+    check('Admin: confirmació d\'eliminar una score orfe (200)', req('GET', "/scores/$sO/delete", [], $jarA)['status'] === 200);
+    $r = req('POST', "/scores/$sO/delete", ['csrf_token' => $tokA], $jarA);
+    check('Admin elimina una score SENSE propietari: 302 a /scores, fila i imatge esborrades', $r['status'] === 302 && str_ends_with($r['location'], '/scores') && !$exists('scores', $sO) && !freshIsFile($root . '/public/' . $oImg));
+    $r = req('POST', "/scores/$sU/delete", ['csrf_token' => $tokA], $jarA);
+    check('Admin elimina la score d\'un altre usuari: 302, fila i imatge esborrades', $r['status'] === 302 && !$exists('scores', $sU) && !freshIsFile($root . '/public/' . $uImg));
+
+    // --- el rol es refresca a cada petició
+    $pdo->prepare("UPDATE users SET role = 'user' WHERE id = ?")->execute([$aId]);
+    check('Si a un admin li treuen el rol, la sessió ja no té accés al panell (403)', req('GET', '/admin/users', [], $jarA)['status'] === 403);
+    $pdo->prepare("UPDATE users SET role = 'admin' WHERE id = ?")->execute([$aId]);
+    check('...i si el recupera, hi torna a entrar (200)', req('GET', '/admin/users', [], $jarA)['status'] === 200);
+
+    req('POST', '/logout', ['csrf_token' => $tokOf($jarA)], $jarA);
+    req('POST', '/logout', ['csrf_token' => $tokOf($jarU)], $jarU);
+
+    // -------------------------------------------------------------------------------------
     section('8. Caducitat de sessió per inactivitat (45 min)');
     $savePath = ini_get('session.save_path') ?: 'C:/xampp/tmp';
     if (str_contains($savePath, ';')) { $savePath = substr($savePath, strrpos($savePath, ';') + 1); }

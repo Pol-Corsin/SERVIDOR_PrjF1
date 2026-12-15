@@ -35,6 +35,16 @@ class Controller
         }
     }
 
+    /** Exigeix un administrador: sense sessió envia a /login; amb sessió però sense rol d'admin, mostra un 403. */
+    protected function requireAdmin(): void
+    {
+        $this->requireLogin();
+        if (!isAdmin()) {
+            $this->abort(403, 'Aquesta pàgina és només per a administradors.');
+            exit;
+        }
+    }
+
     /** Només per a peticions POST: comprova el token CSRF o mostra un 403. */
     protected function requireValidCsrf(): void
     {
