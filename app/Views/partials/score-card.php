@@ -16,7 +16,9 @@
  * - Botó "Official score": només si la URL guardada és una URL oficial vàlida d'osu!.
  */
 $cardRank = $score['rank_result'];
-$cardTone = avatarTone($score['username']);
+// si l'usuari s'ha eliminat (username NULL) no hi ha jugador: es mostra "usuari eliminat"
+$cardPlayer = $score['username'] ?? null;
+$cardTone = avatarTone((string) $cardPlayer);
 $cardFeatured = $cardFeatured ?? false;
 $cardShowActions = $cardShowActions ?? false;
 $cardHeading = $cardHeading ?? 'h2';   // nivell d'encapçalament segons la pàgina (sense saltar nivells)
@@ -65,12 +67,14 @@ $cardImageCss = $cardImage === null ? '' : str_replace(["'", '"', '(', ')', '\\'
         </ul>
 
         <div class="score__player">
-            <p class="avatar tone-<?= e($cardTone) ?>" aria-hidden="true"><?= e(mb_strtoupper(mb_substr($score['username'], 0, 1))) ?></p>
+            <p class="avatar tone-<?= e($cardTone) ?>" aria-hidden="true"><?= $cardPlayer !== null ? e(mb_strtoupper(mb_substr($cardPlayer, 0, 1))) : '?' ?></p>
             <div class="score__player-text">
-                <p class="score__player-name"><span class="visually-hidden">Jugador: </span><?= e($score['username']) ?></p>
+                <p class="score__player-name"><span class="visually-hidden">Jugador: </span><?= $cardPlayer !== null ? e($cardPlayer) : 'usuari eliminat' ?></p>
                 <p class="score__player-meta">
+                    <?php if ($cardPlayer !== null): ?>
                     <span class="player-rank"><span class="visually-hidden">Classificació </span>#<?= e($score['player_rank']) ?></span>
                     <span class="player-pp"><span class="visually-hidden">PP totals </span><?= e(formatPp($score['player_pp'])) ?> pp</span>
+                    <?php endif; ?>
                     <span class="player-date"><span class="visually-hidden">Data </span><time datetime="<?= e(date('Y-m-d', strtotime($score['created_at']))) ?>"><?= e(formatDate($score['created_at'])) ?></time></span>
                 </p>
             </div>
@@ -94,4 +98,4 @@ $cardImageCss = $cardImage === null ? '' : str_replace(["'", '"', '(', ')', '\\'
         </div>
     <?php endif; ?>
 </article>
-<?php unset($cardRank, $cardTone, $cardFeatured, $cardShowActions, $cardHeading, $cardImage, $cardImageCss, $cardOfficial, $cardDraft); ?>
+<?php unset($cardRank, $cardPlayer, $cardTone, $cardFeatured, $cardShowActions, $cardHeading, $cardImage, $cardImageCss, $cardOfficial, $cardDraft); ?>

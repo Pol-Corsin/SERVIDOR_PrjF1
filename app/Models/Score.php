@@ -30,11 +30,14 @@ class Score
         s.star_rating, s.bpm, s.cs, s.ar, s.score, s.accuracy, s.pp, s.max_combo,
         s.count_300, s.count_100, s.count_50, s.count_miss, s.rank_result, s.image_path, s.official_url, s.is_published,
         s.created_at, s.updated_at, u.username,
-        (SELECT COUNT(*) + 1 FROM (SELECT user_id, SUM(pp) AS total FROM scores WHERE is_published = 1 GROUP BY user_id) t
-          WHERE t.total > (SELECT COALESCE(SUM(pp), 0) FROM scores WHERE is_published = 1 AND user_id = s.user_id)) AS player_rank,
-        (SELECT COALESCE(SUM(pp), 0) FROM scores WHERE is_published = 1 AND user_id = s.user_id) AS player_pp';
+        CASE WHEN s.user_id IS NULL THEN NULL ELSE
+          (SELECT COUNT(*) + 1 FROM (SELECT user_id, SUM(pp) AS total FROM scores WHERE is_published = 1 AND user_id IS NOT NULL GROUP BY user_id) t
+            WHERE t.total > (SELECT COALESCE(SUM(pp), 0) FROM scores WHERE is_published = 1 AND user_id = s.user_id)) END AS player_rank,
+        CASE WHEN s.user_id IS NULL THEN NULL ELSE
+          (SELECT COALESCE(SUM(pp), 0) FROM scores WHERE is_published = 1 AND user_id = s.user_id) END AS player_pp';
 
-    private const FROM = ' FROM scores s INNER JOIN users u ON u.id = s.user_id ';
+    // LEFT JOIN: una score sense propietari (user_id NULL, usuari eliminat) tambe s ha de poder llistar
+    private const FROM = ' FROM scores s LEFT JOIN users u ON u.id = s.user_id ';
 
     private static function rankFilter(?string $rank): array
     {
@@ -116,7 +119,7 @@ class Score
         return $stmt->fetchAll();
     }
 
-    /** True si la score existeix i pertany a l'usuari. */
+    /** True si la score existeix i pertany a l'usuari (una score amb user_id NULL no es de ningu). */
     public static function isOwnedBy(int $scoreId, int $userId): bool
     {
         $stmt = Database::connection()->prepare('SELECT 1 FROM scores WHERE id = :id AND user_id = :uid LIMIT 1');

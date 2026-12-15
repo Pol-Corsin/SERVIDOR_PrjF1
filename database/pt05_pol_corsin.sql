@@ -1,13 +1,11 @@
 -- ============================================================
--- Projecte: osu! Scores  (PT04)
--- Fitxer:   database/pt04_pol_corsin.sql
+-- Projecte: osu! Scores  (PT05, part 2)
+-- Fitxer:   database/pt05_pol_corsin.sql
 --
 -- Importar des de phpMyAdmin: pestanya "Importa" > triar aquest fitxer > "Executa".
--- El script crea la base de dades si no existeix, així que NO cal crear-la abans.
--- Es pot tornar a importar: les taules s'esborren i es tornen a crear.
---
--- NOTA: l'enunciat del professor menciona "pt03" en un exemple. Es considera una
--- inconsistència; s'usa "pt04" de manera coherent (aquí i a config/config.php).
+-- El script crea la base de dades des de zero, així que NO cal crear-la abans.
+-- ATENCIÓ: en tornar-lo a importar s'esborra TOTA la base de dades pt05_pol_corsin
+-- (DROP DATABASE). Per no perdre dades reals, usa database/migrations/.
 --
 -- ATENCIÓ: els usuaris "demo_*" són comptes FICTICIS per a proves locals.
 -- La contrasenya de demostració NO s'ha d'usar mai per a usuaris reals.
@@ -15,15 +13,11 @@
 
 SET NAMES utf8mb4;
 
-CREATE DATABASE IF NOT EXISTS pt04_pol_corsin
+DROP DATABASE IF EXISTS pt05_pol_corsin;
+CREATE DATABASE IF NOT EXISTS `pt05_pol_corsin`
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
-
-USE pt04_pol_corsin;
-
--- Esborrem primer scores (depèn de users) i després users.
-DROP TABLE IF EXISTS scores;
-DROP TABLE IF EXISTS users;
+USE `pt05_pol_corsin`;
 
 -- ------------------------------------------------------------
 -- Taula users
@@ -32,6 +26,8 @@ CREATE TABLE users (
   id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
   username      VARCHAR(20)  NOT NULL,
   password_hash VARCHAR(255) NOT NULL,          -- sortida de password_hash(); mai text pla
+  role          ENUM('user','admin') NOT NULL DEFAULT 'user',
+  avatar        VARCHAR(255) NULL DEFAULT NULL, -- ruta relativa a public/ de l'avatar; NULL = sense avatar
   created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_users_username (username)       -- nom d'usuari únic
@@ -42,7 +38,7 @@ CREATE TABLE users (
 -- ------------------------------------------------------------
 CREATE TABLE scores (
   id              INT UNSIGNED  NOT NULL AUTO_INCREMENT,
-  user_id         INT UNSIGNED  NOT NULL,
+  user_id         INT UNSIGNED  NULL DEFAULT NULL,       -- NULL = score sense propietari (usuari eliminat)
   beatmap_title   VARCHAR(150)  NOT NULL,
   artist          VARCHAR(100)  NOT NULL,
   difficulty_name VARCHAR(80)   NOT NULL,
@@ -70,18 +66,52 @@ CREATE TABLE scores (
   KEY idx_scores_published_created (is_published, created_at),
   CONSTRAINT fk_scores_user
     FOREIGN KEY (user_id) REFERENCES users (id)
+    ON DELETE SET NULL ON UPDATE CASCADE   -- en esborrar un usuari, les seves scores es queden sense propietari
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- Taula remember_tokens ("recorda'm"): només es guarda el hash sha256 del token
+-- ------------------------------------------------------------
+CREATE TABLE remember_tokens (
+  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id    INT UNSIGNED NOT NULL,
+  token_hash CHAR(64)     NOT NULL,                 -- sha256 en hexadecimal; mai el token en clar
+  expires_at DATETIME     NOT NULL,                 -- caducitat (30 dies)
+  created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_remember_token_hash (token_hash),
+  KEY idx_remember_user_id (user_id),
+  CONSTRAINT fk_remember_user
+    FOREIGN KEY (user_id) REFERENCES users (id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- Taula searches: historial de cerques del llistat de scores
+-- ------------------------------------------------------------
+CREATE TABLE searches (
+  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id    INT UNSIGNED NULL DEFAULT NULL,        -- NULL = cerca feta sense sessió
+  query_text VARCHAR(100) NOT NULL,
+  created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_searches_user_created (user_id, created_at),
+  CONSTRAINT fk_searches_user
+    FOREIGN KEY (user_id) REFERENCES users (id)
     ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
 -- Dades de demostració: 4 usuaris (contrasenya de proves: Osu!Demo2026)
+-- i 1 administrador d'exemple (contrasenya: Admin!2026Osu).
 -- Només es guarda el hash generat amb password_hash().
 -- ------------------------------------------------------------
-INSERT INTO users (id, username, password_hash) VALUES
-  (1, 'demo_aiko',  '$2y$10$LDFqLBHX3MLlFJiOCU3JYO8Hl/nVBG6LSk811tuz2iVtLkIP80eoy'),
-  (2, 'demo_ren',   '$2y$10$JAmYcXUyaBVXK.XzLqKSZeXJLNzEB0wZiXclvhpVDif6gjZh0/3qa'),
-  (3, 'demo_mika',  '$2y$10$y5QSBYEwYPgkb3pppFJ4J.SR1uMcyn4dJ.g.aWFzRAikSyRb0N45u'),
-  (4, 'demo_kaito', '$2y$10$RkXwvnZdXnw1zlbqSYbaGuTf0e9xBTTczAFq8BG.iqWoAlUIxOPl2');
+INSERT INTO users (id, username, password_hash, role) VALUES
+  (1, 'demo_aiko',  '$2y$10$LDFqLBHX3MLlFJiOCU3JYO8Hl/nVBG6LSk811tuz2iVtLkIP80eoy', 'user'),
+  (2, 'demo_ren',   '$2y$10$JAmYcXUyaBVXK.XzLqKSZeXJLNzEB0wZiXclvhpVDif6gjZh0/3qa', 'user'),
+  (3, 'demo_mika',  '$2y$10$y5QSBYEwYPgkb3pppFJ4J.SR1uMcyn4dJ.g.aWFzRAikSyRb0N45u', 'user'),
+  (4, 'demo_kaito', '$2y$10$RkXwvnZdXnw1zlbqSYbaGuTf0e9xBTTczAFq8BG.iqWoAlUIxOPl2', 'user'),
+  (5, 'admin',      '$2y$10$hYFQy33oqCZq8uz0RGl93.pQkOo3asqGPjEKzVQ93ZHwF4YDWP4xi', 'admin');
 
 -- ------------------------------------------------------------
 -- 12 scores fictícies (títols, artistes, mappers i xifres inventats), 3 per usuari.

@@ -8,7 +8,7 @@
 return [
     'db' => [
         'host'     => 'localhost',
-        'name'     => 'pt04_pol_corsin',   // mateix nom que a database/pt04_pol_corsin.sql
+        'name'     => 'pt05_pol_corsin',   // mateix nom que a database/pt05_pol_corsin.sql
         'user'     => 'root',
         'password' => '',
         'charset'  => 'utf8mb4',

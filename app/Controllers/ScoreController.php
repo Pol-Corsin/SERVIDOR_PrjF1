@@ -65,7 +65,8 @@ class ScoreController extends Controller
         $this->view('scores/show', [
             'title'   => $score['beatmap_title'],
             'score'   => $score,
-            'isOwner' => isLoggedIn() && (int) $score['user_id'] === currentUserId(),
+            // una score sense propietari (user_id NULL) no es de cap usuari
+            'isOwner' => isLoggedIn() && $score['user_id'] !== null && (int) $score['user_id'] === currentUserId(),
         ]);
     }
 

@@ -7,14 +7,14 @@
         </ol>
     </nav>
 
-    <h1 class="visually-hidden">Score de <?= e($score['username']) ?> a <?= e($score['beatmap_title']) ?></h1>
+    <h1 class="visually-hidden">Score de <?= e($score['username'] ?? 'usuari eliminat') ?> a <?= e($score['beatmap_title']) ?></h1>
     <?php $cardShowActions = $isOwner; require ROOT_PATH . '/app/Views/partials/score-card.php'; ?>
 
     <div class="detail-extra">
         <section class="panel" aria-labelledby="h-detalls">
             <h2 id="h-detalls">Detalls</h2>
             <dl class="info-list">
-                <div><dt>Jugador</dt><dd><?= e($score['username']) ?></dd></div>
+                <div><dt>Jugador</dt><dd><?= e($score['username'] ?? 'usuari eliminat') ?></dd></div>
                 <div><dt>Data</dt><dd><time datetime="<?= e(date('Y-m-d', strtotime($score['created_at']))) ?>"><?= e(formatDate($score['created_at'])) ?></time></dd></div>
                 <div><dt>Editada</dt><dd><time datetime="<?= e(date('Y-m-d', strtotime($score['updated_at']))) ?>"><?= e(formatDate($score['updated_at'])) ?></time></dd></div>
             </dl>

@@ -281,7 +281,7 @@ const PUBLIC_DIR = 'C:/xampp/htdocs/Practiques/reDAW2/PRACTIQUES/SERVIDOR_PrjF1/
 const uploadsNow = () => readdirSync(PUBLIC_DIR + 'uploads/scores').filter((f) => f !== '.gitkeep').sort();
 const uploadsBefore = uploadsNow();
 // Nombre real de scores publicades (inclou les que hagi creat l'usuari): cap expectativa assumeix un nombre fix
-const PUB_TOTAL = Number(execSync('"C:/xampp/mysql/bin/mysql.exe" -u root -N -e "SELECT COUNT(*) FROM pt04_pol_corsin.scores WHERE is_published = 1"').toString().trim());
+const PUB_TOTAL = Number(execSync('"C:/xampp/mysql/bin/mysql.exe" -u root -N -e "SELECT COUNT(*) FROM pt05_pol_corsin.scores WHERE is_published = 1"').toString().trim());
 const tmp7 = mkdtempSync(join(tmpdir(), 'cdp-img-'));
 
 // --- Imatges de prova generades pel mateix Chrome (captures de pàgines amb degradats): PNG, JPEG i WebP
@@ -487,7 +487,7 @@ ok('Cap fitxer d\'imatge orfe a uploads/ després de tot el flux', uploadsNow().
 
 // logout i neteja del compte de prova (cascada elimina les seves scores)
 const w3 = waitLoad(); await evalJs(`document.querySelector('form[action$="/logout"] button').click()`); await w3;
-try { execSync(`"C:/xampp/mysql/bin/mysql.exe" -u root -e "DELETE FROM pt04_pol_corsin.users WHERE username LIKE 'test\\\\_cdp%'"`); } catch (e) { console.log('  (no s\'ha pogut netejar l\'usuari de prova: ' + e.message + ')'); }
+try { execSync(`"C:/xampp/mysql/bin/mysql.exe" -u root -e "DELETE FROM pt05_pol_corsin.users WHERE username LIKE 'test\\\\_cdp%'"`); } catch (e) { console.log('  (no s\'ha pogut netejar l\'usuari de prova: ' + e.message + ')'); }
 
 ws.close(); chrome.kill();
 console.log(`\n==============================\nResultat: ${pass} correctes, ${fail} fallades`);

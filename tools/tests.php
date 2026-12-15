@@ -107,7 +107,7 @@ try {
     check('Anònim: POST /scores/1/edit NO modifica res (302 a login)', ($r = req('POST', '/scores/1/edit', ['beatmap_title' => 'hack']))['status'] === 302);
     $r = req('GET', '/scores/1');
     check('Anònim: la pàgina de detall NO mostra botó "Edita"', !str_contains($r['body'], '/edit'));
-    foreach (['/config/config.php', '/app/Core/Router.php', '/database/pt04_pol_corsin.sql', '/tools/tests.php', '/storage/logs/error.log', '/README.md'] as $p) {
+    foreach (['/config/config.php', '/app/Core/Router.php', '/database/pt05_pol_corsin.sql', '/tools/tests.php', '/storage/logs/error.log', '/README.md'] as $p) {
         check("Fitxer intern bloquejat: $p", req('GET', $p)['status'] === 403);
     }
 
@@ -672,7 +672,7 @@ try {
     // -------------------------------------------------------------------------------------
     section('8b. Sessió oberta d\'un compte que ja no existeix (causa de l\'error 500 en crear scores)');
     // Escenari real: l'usuari té la sessió oberta al navegador, però la taula `users` s'ha tornat a crear
-    // (p. ex. en reimportar pt04_pol_corsin.sql) i el seu compte ja no hi és. Abans: INSERT amb user_id inexistent -> error de clau forana -> 500.
+    // (p. ex. en reimportar pt05_pol_corsin.sql) i el seu compte ja no hi és. Abans: INSERT amb user_id inexistent -> error de clau forana -> 500.
     $jarG = newJar(); $userG = "test_g$suffix";
     $tkG = csrf('/register', $jarG);
     req('POST', '/register', ['csrf_token' => $tkG, 'username' => $userG, 'password' => $goodPass, 'password_confirm' => $goodPass], $jarG);
