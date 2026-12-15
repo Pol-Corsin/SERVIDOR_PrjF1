@@ -51,7 +51,7 @@ function validateAvatar(?array $file): array
         return ['No s\'ha pogut pujar l\'avatar. Torna-ho a provar.', null];
     }
 
-    // 1) extensió del nom (només com a primera comprovació)
+    // 1) extensio del nom (nomes com a primera comprovacio)
     $extension = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
     if (!in_array($extension, AVATAR_EXTENSIONS, true)) {
         return ['L\'avatar ha de ser un fitxer JPG, PNG, GIF o WebP.', null];
@@ -66,7 +66,7 @@ function validateAvatar(?array $file): array
         return ['L\'avatar és massa gran. El màxim és de 2 MB.', null];
     }
 
-    // 3) tipus REAL pel contingut
+    // 3) tipus real pel contingut
     $finfo = new finfo(FILEINFO_MIME_TYPE);
     $mime = (string) $finfo->file($tmp);
     $info = @getimagesize($tmp);

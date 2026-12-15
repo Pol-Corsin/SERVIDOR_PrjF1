@@ -24,7 +24,7 @@
                 </div>
             </div>
             <?php if (!empty($siteKey)): ?>
-                <?php // després de 3 intents fallits: reCAPTCHA v2 (necessita JavaScript) ?>
+                <?php // despres de 3 intents fallits: recaptcha v2 (necessita JavaScript) ?>
                 <div class="field">
                     <p id="captcha-label">Verificació de seguretat</p>
                     <div class="g-recaptcha" data-sitekey="<?= e($siteKey) ?>" aria-labelledby="captcha-label"></div>

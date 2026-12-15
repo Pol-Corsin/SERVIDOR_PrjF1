@@ -22,7 +22,7 @@ class ProfileController extends Controller
         $userId = (int) currentUserId();
         $user = User::findById($userId);
 
-        // si la petició supera post_max_size PHP buida $_POST: ho expliquem abans que doni un 403 confús
+        // si la peticio supera post_max_size PHP buida $_POST: ho expliquem abans que doni un 403 confus
         if (postExceededLimit()) {
             $this->showForm($user, ['username' => $user['username']], ['avatar' => 'La mida total de l\'enviament supera el límit del servidor. Prova amb un avatar més petit (màxim 2 MB).'], null, 413);
             return;
@@ -36,14 +36,14 @@ class ProfileController extends Controller
         $file = $_FILES['avatar'] ?? null;
         $errors = [];
 
-        // 1) nom d'usuari: mateixa validació i unicitat que al registre (ignorant el propi usuari)
+        // 1) nom d'usuari: mateixa validacio i unicitat que al registre (ignorant el propi usuari)
         if ($err = validateUsername($username)) {
             $errors['username'] = $err;
         } elseif (User::usernameExists($username, $userId)) {
             $errors['username'] = 'Aquest nom d\'usuari ja està en ús. Tria\'n un altre.';
         }
 
-        // 2) contrasenya: només es canvia si s'omple la nova; llavors cal la contrasenya actual
+        // 2) contrasenya: nomes es canvia si s'omple la nova; llavors cal la contrasenya actual
         $changePassword = $newPassword !== '' || $confirm !== '';
         if ($changePassword) {
             $hash = User::passwordHashById($userId);
@@ -73,7 +73,7 @@ class ProfileController extends Controller
             return;
         }
 
-        // 4) es desa: l'avatar nou es puja DESPRÉS de validar-ho tot, i el vell s'esborra només si la BD s'ha actualitzat
+        // 4) es desa: l'avatar nou es puja despres de validar-ho tot, i el vell s'esborra nomes si la BD s'ha actualitzat
         $newAvatar = $user['avatar'];
         $storedPath = null;
         $oldAvatar = null;
@@ -100,7 +100,7 @@ class ProfileController extends Controller
             return;
         }
         if (!$saved) {
-            // un altre usuari ha agafat el nom just ara (restricció UNIQUE)
+            // un altre usuari ha agafat el nom just ara (restriccio UNIQUE)
             deleteAvatar($storedPath);
             $this->showForm($user, ['username' => $username], ['username' => 'Aquest nom d\'usuari ja està en ús. Tria\'n un altre.'], null, 422);
             return;

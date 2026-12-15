@@ -19,7 +19,7 @@ $cardRank = $score['rank_result'];
 // si l'usuari s'ha eliminat (username NULL) no hi ha jugador: es mostra "usuari eliminat"
 $cardPlayer = $score['username'] ?? null;
 $cardFeatured = $cardFeatured ?? false;
-// botons Edita/Elimina: si la pàgina no ho decideix, només es mostren a l'admin (que pot gestionar totes les scores)
+// botons Edita/Elimina: si la pagina no ho decideix, nomes es mostren a l'admin (que pot gestionar totes les scores)
 $cardShowActions = $cardShowActions ?? isAdmin();
 $cardHeading = $cardHeading ?? 'h2';   // nivell d'encapçalament segons la pàgina (sense saltar nivells)
 $cardImage = scoreImageUrl($score['image_path'] ?? null);

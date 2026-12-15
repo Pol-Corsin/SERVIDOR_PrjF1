@@ -33,14 +33,14 @@ class ScoreController extends Controller
     {
         // Tots els valors de la URL es validen contra llistes blanques o rangs
         $sort = isset(Score::SORTS[$this->query('sort')]) ? $this->query('sort') : 'recent';
-        // direccio demanada (null si no hi és o no és vàlida: llavors es fa servir la per defecte de l'ordre)
+        // direccio demanada (null si no hi es o no es valida: llavors es fa servir la per defecte de l'ordre)
         $dir = isset(Score::DIRS[$this->query('dir')]) ? $this->query('dir') : null;
         $rank = in_array($this->query('rank'), Score::RANKS, true) ? $this->query('rank') : null;
         // Entero estricte: "2.5", "abc" o "6;DROP" no són vàlids (no es converteixen a 2, 0 o 6)
         $perPage = filter_var($this->query('per_page'), FILTER_VALIDATE_INT);
         $perPage = in_array($perPage, Score::PAGE_SIZES, true) ? $perPage : Score::DEFAULT_PER_PAGE;
 
-        // text de cerca: net i de com a màxim 100 caràcters (el LIKE amb paràmetres és al model)
+        // text de cerca: net i de com a maxim 100 caracters (el LIKE amb parametres es al model)
         $q = cleanSearchTerm($this->query('q'));
 
         $total = Score::countPublished($rank, $q);
@@ -64,8 +64,8 @@ class ScoreController extends Controller
     public function index(): void
     {
         $data = $this->listData();
-        // Sense JavaScript: en prémer Enter el formulari envia s=1 i la cerca es desa a l'historial.
-        // Els enllaços (ordre, pàgines, cerques recents) no porten s=1, així que no desen res.
+        // sense JavaScript: en premer Enter el formulari envia s=1 i la cerca es desa a l'historial.
+        // els enllacos (ordre, pagines, cerques recents) no porten s=1, aixi que no desen res.
         if ($data['q'] !== '' && $this->query('s') === '1') {
             saveSearchIfNew($data['q']);
         }
@@ -220,7 +220,7 @@ class ScoreController extends Controller
 
                 if (!$errors) {
                     $clean['image_path'] = $newPath;
-                    // L'usuari propietari surt de la SESSIÓ, mai del formulari (null = admin, sense condició d'usuari)
+                    // l'usuari propietari surt de la sessio, mai del formulari (null = admin, sense condicio d'usuari)
                     Score::update($id, scoreOwnerScope(), $clean);
                     if ($oldPath !== null && $oldPath !== $newPath) {
                         deleteScoreImage($oldPath);                 // només DESPRÉS de desar bé
@@ -259,7 +259,7 @@ class ScoreController extends Controller
         $this->requireValidCsrf();
 
         try {
-            // La consulta repeteix `AND user_id = :uid` (menys per a l'admin): segona barrera de seguretat
+            // la consulta repeteix `AND user_id = :uid` (menys per a l'admin): segona barrera de seguretat
             $deleted = Score::delete($id, scoreOwnerScope());
             if ($deleted > 0) {
                 deleteScoreImage($score['image_path']);   // només si la fila s'ha esborrat de debò

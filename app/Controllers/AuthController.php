@@ -78,7 +78,7 @@ class AuthController extends Controller
         $username = trim((string) ($_POST['username'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');
 
-        // Després de 3 intents fallits cal el captcha, i es comprova ABANS de mirar usuari i contrasenya
+        // despres de 3 intents fallits cal el captcha, i es comprova abans de mirar usuari i contrasenya
         if (recaptchaRequired() && !verifyRecaptcha($_POST['g-recaptcha-response'] ?? null)) {
             $this->view('auth/login', [
                 'title'   => 'Inicia sessió',

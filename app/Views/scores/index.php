@@ -5,7 +5,7 @@
     </div>
 
     <?php
-    // Els valors per defecte no es posen als camps ocults: així la URL queda neta
+    // els valors per defecte no es posen als camps ocults: aixi la URL queda neta
     $hidden = [];
     if ($sort !== 'recent') { $hidden['sort'] = $sort; }
     if ($dir !== null && $dir !== Score::SORTS[$sort]['dir']) { $hidden['dir'] = $dir; }

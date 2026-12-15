@@ -26,7 +26,7 @@ function scoresListUrl(string $sort, ?string $dir, ?string $rank, int $perPage, 
     $query = [];
     if ($q !== '') { $query['q'] = $q; }
     if ($sort !== 'recent') { $query['sort'] = $sort; }
-    // la direcció només s'escriu si no és la per defecte d'aquest ordre
+    // la direccio nomes s'escriu si no es la per defecte d'aquest ordre
     if ($dir !== null && $dir !== Score::SORTS[$sort]['dir']) { $query['dir'] = $dir; }
     if ($rank !== null) { $query['rank'] = $rank; }
     if ($perPage !== Score::DEFAULT_PER_PAGE) { $query['per_page'] = $perPage; }

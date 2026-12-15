@@ -68,7 +68,7 @@ function rememberAutoLogin(): void
     $row = RememberToken::findValid(rememberHash($token), date('Y-m-d H:i:s'));
     $user = $row === null ? null : User::findById((int) $row['user_id']);
     if ($user === null) {
-        // token desconegut, caducat o d'un usuari que ja no hi és
+        // token desconegut, caducat o d'un usuari que ja no hi es
         RememberToken::deleteByHash(rememberHash($token));
         clearRememberCookie();
         return;
